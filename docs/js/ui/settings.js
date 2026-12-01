@@ -1,5 +1,6 @@
 // Settings: import the personal file, back up / restore, status.
-import { state, swipeList } from '../app.js';
+import { state, swipeList, loadVault } from '../app.js';
+import { keyFromText } from '../vault.js';
 import { parsePack, parseBackup } from '../pack.js';
 import * as store from '../store.js';
 import { exportBackup } from '../backup.js';
@@ -71,6 +72,39 @@ export function renderSettings(view) {
     return `取り込みました（写真 ${photos.length} 枚）。`;
   }));
 
+  view.append(el('h2', null, '集めた服の箱'));
+  const VAULT_JA = { ok: '取り込み済み', offline: '電波がないので前の中身を表示中', badkey: '鍵が合いません', nokey: 'まだ鍵が入っていません', loading: '読み込み中' };
+  const vaultStatus = el('p', 'muted');
+  const showVault = () => { vaultStatus.textContent = `${VAULT_JA[state.vault.status] ?? state.vault.status}（${state.vault.index?.entries.length ?? 0} 件）`; };
+  showVault();
+  view.append(vaultStatus, el('p', 'muted', 'ホーム画面から開いている時は、届いた設定用リンクを長押しでコピーして、ここに貼ってください。'));
+  const keyIn = el('input');
+  keyIn.id = 'vault-key-input';
+  keyIn.type = 'text';
+  keyIn.autocomplete = 'off';
+  keyIn.placeholder = '設定用リンクを貼る';
+  const keyBtn = el('button', 'btn primary', '鍵を入れる');
+  keyBtn.type = 'button';
+  const keyMsg = el('p', 'notice info');
+  keyMsg.hidden = true;
+  keyBtn.addEventListener('click', async () => {
+    const key = keyFromText(keyIn.value);
+    keyMsg.hidden = false;
+    if (!key) { keyMsg.className = 'notice warn'; keyMsg.textContent = 'リンクの形が違います。届いたリンクを最後まで貼ってください。'; return; }
+    try { await store.set('vaultKey', key); } catch (e) { keyMsg.className = 'notice warn'; keyMsg.textContent = `この端末に保存できませんでした（${e?.message || e}）。`; return; }
+    keyIn.value = '';
+    keyMsg.className = 'notice info';
+    keyMsg.textContent = '取り込み中です…';
+    await loadVault();
+    showVault();
+    const ok = state.vault.status === 'ok';
+    keyMsg.className = `notice ${ok ? 'info' : 'warn'}`;
+    keyMsg.textContent = ok ? `取り込みました（${state.vault.index.entries.length} 件）。ライブラリで見られます。` : VAULT_JA[state.vault.status];
+  });
+  const keyRow = el('div', 'seg');
+  keyRow.append(keyIn, keyBtn);
+  view.append(keyRow, keyMsg);
+
   view.append(el('h2', null, 'バックアップ'));
   view.append(el('p', 'muted', 'スワイプ・お気に入り・手持ち・設定を1つのファイルに書き出します。iPhone では出てきた画面で「ファイルに保存」→ iCloud Drive を選ぶと、消えた時に戻せます。データを消されにくくするため、このサイトはホーム画面に追加して、そこから開いてください。'));
   const out = el('button', 'btn primary', 'バックアップを書き出す');
@@ -110,9 +144,9 @@ export function renderSettings(view) {
   const wipe = el('button', 'btn', 'この端末の記録を全部消す');
   wipe.type = 'button';
   wipe.addEventListener('click', async () => {
-    if (!confirm('スワイプ・お気に入り・手持ち・設定を全部消します。元に戻せません。先にバックアップを書き出しましたか？')) return;
+    if (!confirm('スワイプ・お気に入り・手持ち・設定・集めた服の箱を全部消します。元に戻せません。先にバックアップを書き出しましたか？')) return;
     if (!confirm('本当に消しますか？')) return;
-    for (const k of ['settings', 'swipes', 'genreFixes', 'closet', 'myPhotos']) await store.del(k);
+    await store.clearAll(); // includes the box key and its photos
     location.reload();
   });
   view.append(wipe);

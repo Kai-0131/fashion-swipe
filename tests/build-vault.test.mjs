@@ -92,3 +92,16 @@ test('unchanged photos are not rewritten, a new key rewrites them', async () => 
   assert.notDeepEqual(after, before);
   assert.equal(Buffer.from(await decryptBytes(await importKey(k2), after)).toString(), 'photo-of-a');
 });
+
+test('a replaced photo gets a new image id', async () => {
+  const p = setup([e('a')]);
+  const k = newKeyB64();
+  await buildVault({ srcDir: p.src, outDir: p.out, keyB64: k, idsPath: p.ids, now: 't1' });
+  const first = JSON.parse(readFileSync(p.ids, 'utf8')).a;
+  writeFileSync(join(p.src, 'img', 'a.jpg'), Buffer.from('a better photo'));
+  await buildVault({ srcDir: p.src, outDir: p.out, keyB64: k, idsPath: p.ids, now: 't2' });
+  const second = JSON.parse(readFileSync(p.ids, 'utf8')).a;
+  assert.notEqual(second, first);
+  assert.equal(existsSync(join(p.out, 'img', `${first}.enc`)), false);
+  assert.equal(Buffer.from(await decryptBytes(await importKey(k), readFileSync(join(p.out, 'img', `${second}.enc`)))).toString(), 'a better photo');
+});

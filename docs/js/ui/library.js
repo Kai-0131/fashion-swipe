@@ -42,8 +42,8 @@ const labelOf = (g) => (g === 'accessory' ? '小物' : genreName(g));
 function notices(view) {
   if (state.vaultNotice) view.append(el('p', 'notice warn', state.vaultNotice));
   const st = state.vault.status;
-  if (st === 'badkey') view.append(el('p', 'notice warn', '鍵が合いません。設定用リンクを開き直してください。'));
-  else if (st === 'nokey' && !state.vault.index) view.append(el('p', 'notice info', '設定用リンクを開くと、集めた服がここに入ります。'));
+  if (st === 'badkey') view.append(el('p', 'notice warn', '鍵が合いません。設定用リンクを開き直すか、設定の「集めた服の箱」に貼り直してください。'));
+  else if (st === 'nokey' && !state.vault.index?.entries.length) view.append(el('p', 'notice info', '設定用リンクを開くか、設定の「集めた服の箱」に貼ると、集めた服がここに入ります。'));
 }
 
 function bars(view) {

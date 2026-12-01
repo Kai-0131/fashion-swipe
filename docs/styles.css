@@ -154,3 +154,4 @@ label.field { display: grid; gap: 4px; font-size: 0.85rem; margin: 10px 0; }
 .vs-wx dt { color: var(--muted); }
 .vs-wx dd { margin: 0; }
 .vs-head .btn { flex: none; white-space: nowrap; }
+#vault-key-input { flex: 1; min-width: 0; font: inherit; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--fg); }

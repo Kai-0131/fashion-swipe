@@ -16,7 +16,7 @@ export const state = {
   items: [], itemsById: new Map(), looks: [], status: null,
   genres: { genres: [] }, pairs: {}, shops: [], people: [],
   settings: null, swipes: {}, closet: [], myPhotos: [], genreFixes: {}, lastBackupAt: null,
-  vault: { status: 'nokey', index: null, images: new Map() }, genreCovers: {}, vaultNotice: null,
+  vault: { status: 'loading', index: null, images: new Map() }, genreCovers: {}, vaultNotice: null,
   loadError: null,
   prefsVersion: 0, // bump when settings / genre fixes change so the swipe stack is rebuilt
 };
@@ -121,7 +121,7 @@ export async function loadVault() {
 async function boot() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   await takeVaultKey();
-  await Promise.all([loadData(), loadPersonal(), loadVault()]);
+  await Promise.all([loadData(), loadPersonal()]);
   store.persist();
   // The setup link can also arrive while the app is already open (only the address changes).
   window.addEventListener('hashchange', async () => {
@@ -129,6 +129,8 @@ async function boot() {
     route();
   });
   route();
+  // The box can take a while the first time (all photos); show the app first, then redraw the library.
+  loadVault().then(() => { if (location.hash.startsWith('#library')) route(); });
 }
 
 boot();

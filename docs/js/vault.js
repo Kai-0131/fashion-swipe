@@ -22,6 +22,15 @@ export function keyFromHash(hash) {
   return /^[A-Za-z0-9_-]{43}$/.test(k) ? k : null;
 }
 
+// A pasted setup link or the bare key (for the home-screen app, which cannot receive a tapped link).
+export function keyFromText(text) {
+  const t = String(text ?? '').trim();
+  const k = t.includes('#vault/') ? t.slice(t.indexOf('#vault/') + '#vault/'.length) : t;
+  return /^[A-Za-z0-9_-]{43}$/.test(k) ? k : null;
+}
+
+const PARALLEL = 4;
+
 async function storedImages(kv, index) {
   const images = new Map();
   for (const e of index?.entries ?? []) {
@@ -45,13 +54,17 @@ export async function syncVault({ keyB64, fetchBytes, kv, mimeOf }) {
   let index;
   try { index = validateIndex(await decryptJson(key, raw)); } catch { return fallback('badkey'); }
 
-  for (const e of index.entries) {
-    if (await kv.get(`vimg:${e.img}`)) continue;
-    try {
-      const bytes = await decryptBytes(key, await fetchBytes(imgPath(e.img)));
-      await kv.set(`vimg:${e.img}`, new Blob([bytes], { type: mimeOf(e) }));
-    } catch { /* not there yet; tried again next time */ }
-  }
+  const missing = [];
+  for (const e of index.entries) if (!(await kv.get(`vimg:${e.img}`))) missing.push(e);
+  const worker = async () => {
+    for (let e = missing.shift(); e; e = missing.shift()) {
+      try {
+        const bytes = await decryptBytes(key, await fetchBytes(imgPath(e.img)));
+        await kv.set(`vimg:${e.img}`, new Blob([bytes], { type: mimeOf(e) }));
+      } catch { /* not there yet; tried again next time */ }
+    }
+  };
+  await Promise.all(Array.from({ length: PARALLEL }, worker));
   await kv.set('vaultIndex', index);
   return { status: 'ok', index, images: await storedImages(kv, index) };
 }

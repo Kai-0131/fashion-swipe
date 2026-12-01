@@ -21,8 +21,11 @@ export async function buildVault({ srcDir, outDir, keyB64, idsPath, now = new Da
 
   const out = [];
   const keep = new Set();
+  const shas = ids.__sha ?? {};
   for (const { file, ...rest } of entries) {
-    ids[rest.id] ??= randomBytes(16).toString('hex');
+    const sha = createHash('sha256').update(readFileSync(join(srcDir, 'img', file))).digest('hex');
+    if (shas[rest.id] !== sha) ids[rest.id] = randomBytes(16).toString('hex'); // new or replaced photo: new id so phones fetch it
+    shas[rest.id] = sha;
     const img = ids[rest.id];
     keep.add(`${img}.enc`);
     const dest = join(outDir, 'img', `${img}.enc`);
@@ -31,7 +34,7 @@ export async function buildVault({ srcDir, outDir, keyB64, idsPath, now = new Da
   }
   for (const f of readdirSync(join(outDir, 'img'))) if (!keep.has(f)) rmSync(join(outDir, 'img', f));
   writeFileSync(join(outDir, 'index.enc'), await encryptJson(key, { version, updatedAt: now, entries: out }));
-  writeFileSync(idsPath, JSON.stringify({ ...ids, __version: version, __keyHash: keyHash(keyB64) }, null, 1));
+  writeFileSync(idsPath, JSON.stringify({ ...ids, __version: version, __keyHash: keyHash(keyB64), __sha: shas }, null, 1));
   return { version, count: out.length };
 }
 

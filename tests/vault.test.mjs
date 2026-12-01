@@ -95,3 +95,25 @@ test('keyFromHash accepts #vault/<43> and rejects others', () => {
   assert.equal(keyFromHash('#library'), null);
   assert.equal(keyFromHash(''), null);
 });
+
+test('keyFromText takes a pasted setup link or a bare key', async () => {
+  const { keyFromText } = await import('../docs/js/vault.js');
+  const k = newKeyB64();
+  assert.equal(keyFromText(`https://example.github.io/fashion-swipe/#vault/${k}`), k);
+  assert.equal(keyFromText(`  ${k}\n`), k);
+  assert.equal(keyFromText(`#vault/${k}`), k);
+  assert.equal(keyFromText(k.slice(2)), null);
+  assert.equal(keyFromText(''), null);
+});
+
+test('first sync fetches photos a few at a time', async () => {
+  const k = newKeyB64();
+  const imgs = {}; const entries = [];
+  for (let i = 0; i < 20; i++) { imgs[`i${i}`] = new Uint8Array([i]); entries.push(entry({ id: `e${i}`, img: `i${i}` })); }
+  const site = await fakeSite(k, index(1, entries), imgs);
+  let inFlight = 0, peak = 0;
+  const fetchBytes = async (p) => { inFlight++; peak = Math.max(peak, inFlight); await new Promise((r) => setTimeout(r, 5)); inFlight--; return site.fetchBytes(p); };
+  const r = await syncVault({ keyB64: k, fetchBytes, kv: fakeKv(), mimeOf });
+  assert.equal(r.images.size, 20);
+  assert.ok(peak > 1 && peak <= 6, `peak ${peak}`);
+});

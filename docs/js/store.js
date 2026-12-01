@@ -29,6 +29,7 @@ async function tx(mode, fn) {
 export const get = (key) => tx('readonly', (s) => s.get(key));
 export const set = (key, value) => tx('readwrite', (s) => s.put(value, key));
 export const del = (key) => tx('readwrite', (s) => s.delete(key));
+export const clearAll = () => tx('readwrite', (s) => s.clear());
 
 // Ask the browser not to evict our data (best effort; Safari may still decide).
 export async function persist() {
