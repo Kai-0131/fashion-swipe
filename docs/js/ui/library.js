@@ -88,6 +88,7 @@ function inboxRow(view) {
   const when = ib.processedAt ? new Date(ib.processedAt).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
   const failed = ib.failed ?? [];
   d.append(el('summary', null, `受け取り箱: ${when} に処理 ・ 待ち ${ib.pending ?? 0} ・ うまくいかなかった ${failed.length} ・ 決めポーズ待ち ${ib.needsPose ?? 0}`));
+  if (ib.needsLogin) d.append(el('p', 'notice warn', 'パソコンの Claude のログインが切れています。パソコンで claude を開いて /login してください。送った物は消えずに待っています。'));
   if (failed.length) { const ul = el('ul', 'muted'); for (const x of failed) ul.append(el('li', null, `${x.name}: ${x.reason}`)); d.append(ul); }
   else d.append(el('p', 'muted', 'うまくいかなかった物はありません。'));
   view.append(d);

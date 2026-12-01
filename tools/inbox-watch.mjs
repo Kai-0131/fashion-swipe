@@ -21,6 +21,11 @@ export function extractInstaUrl(html) {
   return id ? `https://www.instagram.com/${id[1]}/${id[2]}/` : null;
 }
 
+export function runOutcome(code, output) {
+  if (/Not logged in|Please run \/login/i.test(output ?? '')) return 'login';
+  return code === 0 ? 'ok' : 'error';
+}
+
 const readJson = (p, d) => { try { return JSON.parse(readFileSync(p, 'utf8')); } catch { return d; } };
 const sh = (cmd, args, opts = {}) => spawnSync(cmd, args, { encoding: 'utf8', shell: process.platform === 'win32', ...opts });
 
@@ -54,6 +59,7 @@ function main() {
     const r = sh(cfg.claude, ['-p', '--chrome', '--permission-mode', 'acceptEdits', '--allowedTools', `"${cfg.allowedTools}"`, '--output-format', 'text'],
       { input: prompt, cwd: process.cwd(), timeout: 60 * 60 * 1000, env: { ...process.env, FFMPEG: cfg.ffmpeg } });
     writeFileSync(join(root, 'logs', `${stamp}.log`), `exit ${r.status}\n${r.stdout ?? ''}\n${r.stderr ?? ''}`);
+    const outcome = runOutcome(r.status, `${r.stdout ?? ''}${r.stderr ?? ''}`);
     const result = readJson(join(work, 'result.json'), { files: [] });
     const byName = Object.fromEntries((result.files ?? []).map((x) => [x.name, x]));
 
@@ -64,12 +70,13 @@ function main() {
       if (!pickInboxFiles([n]).length) continue;
       const res = byName[n];
       if (res?.ok) { renameSync(join(work, n), join(root, 'done', `${stamp}-${n}`)); delete tries[n]; continue; }
-      tries[n] = (tries[n] ?? 0) + 1;
+      // Not signed in is not the file's fault: keep it without using up a try.
+      if (outcome !== 'login') tries[n] = (tries[n] ?? 0) + 1;
       renameSync(join(work, n), join(retryDir, n));
-      failed.push({ name: n, reason: res?.reason ?? (r.status === 0 ? '結果が書かれなかった' : '処理が途中で止まった'), tries: tries[n] });
+      failed.push({ name: n, reason: outcome === 'login' ? 'パソコンの Claude のログインが必要 (ファイルは待機中)' : res?.reason ?? (r.status === 0 ? '結果が書かれなかった' : '処理が途中で止まった'), tries: tries[n] ?? 0 });
     }
     const after = readJson('private/vault/entries.json', { entries: [] }).entries;
-    Object.assign(status, { processedAt: new Date().toISOString(), pending: 0, failed, needsPose: after.filter((e) => e.needsPose).length });
+    Object.assign(status, { processedAt: new Date().toISOString(), pending: 0, failed, needsPose: after.filter((e) => e.needsPose).length, needsLogin: outcome === 'login' });
     if (posesDue) status.lastPoseTry = new Date().toISOString();
     writeFileSync(join(root, 'status.json'), JSON.stringify(status, null, 1));
     writeFileSync(join(root, 'tries.json'), JSON.stringify(tries, null, 1));

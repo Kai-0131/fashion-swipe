@@ -23,3 +23,11 @@ test('returns null without og:url', () => {
   assert.equal(extractInstaUrl('<html></html>'), null);
   assert.equal(extractInstaUrl('<meta property="og:url" content="https://example.com/x" />'), null);
 });
+
+test('a not-logged-in run is told apart from a failed one', async () => {
+  const { runOutcome } = await import('../tools/inbox-watch.mjs');
+  assert.equal(runOutcome(1, 'Not logged in · Please run /login'), 'login');
+  assert.equal(runOutcome(0, 'done'), 'ok');
+  assert.equal(runOutcome(1, 'something broke'), 'error');
+  assert.equal(runOutcome(null, ''), 'error');
+});
