@@ -2,6 +2,7 @@
 import * as store from './store.js';
 import { hydrateItems, unpackImages } from './format.js';
 import { photoLikes } from './learn.js';
+import { syncVault, keyFromHash, isVaultHash } from './vault.js';
 import { renderBanner } from './ui/banner.js';
 import { renderSwipe } from './ui/swipe.js';
 import { renderLibrary } from './ui/library.js';
@@ -15,6 +16,7 @@ export const state = {
   items: [], itemsById: new Map(), looks: [], status: null,
   genres: { genres: [] }, pairs: {}, shops: [], people: [],
   settings: null, swipes: {}, closet: [], myPhotos: [], genreFixes: {}, lastBackupAt: null,
+  vault: { status: 'nokey', index: null, images: new Map() }, genreCovers: {}, vaultNotice: null,
   loadError: null,
   prefsVersion: 0, // bump when settings / genre fixes change so the swipe stack is rebuilt
 };
@@ -66,6 +68,7 @@ async function loadPersonal() {
   state.myPhotos = await get('myPhotos', []);
   state.genreFixes = await get('genreFixes', {});
   state.lastBackupAt = await get('lastBackupAt', null);
+  state.genreCovers = await get('genreCovers', {});
   // Ask the browser to keep this site's data (Safari can clear sites not opened for a while).
   try { await navigator.storage?.persist?.(); } catch { /* not supported */ }
 }
@@ -93,9 +96,32 @@ export function route() {
   window.scrollTo(0, 0);
 }
 
+// The setup link carries the box key after #vault/. Keep it on the phone, then take it out of the address.
+async function takeVaultKey() {
+  if (!isVaultHash(location.hash)) return;
+  const key = keyFromHash(location.hash);
+  if (key) { try { await store.set('vaultKey', key); } catch (e) { console.error('save failed', 'vaultKey', e); } }
+  else state.vaultNotice = '鍵の形が違います。届いたリンクをそのまま開いてください。';
+  history.replaceState(null, '', `${location.pathname}#library`);
+}
+
+async function fetchBytes(path) {
+  const res = await fetch(path, { cache: 'no-cache' });
+  if (!res.ok) throw new Error(`${path}: ${res.status}`);
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+export async function loadVault() {
+  const keyB64 = await store.get('vaultKey').catch(() => null);
+  const kv = { get: (k) => store.get(k).catch(() => undefined), set: (k, v) => store.set(k, v) };
+  const mimeOf = (e) => (/.webp$/i.test(e.file ?? '') || e.mime === 'image/webp' ? 'image/webp' : 'image/jpeg');
+  try { state.vault = await syncVault({ keyB64, fetchBytes, kv, mimeOf }); } catch (e) { console.error('box load failed', e); }
+}
+
 async function boot() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-  await Promise.all([loadData(), loadPersonal()]);
+  await takeVaultKey();
+  await Promise.all([loadData(), loadPersonal(), loadVault()]);
   store.persist();
   window.addEventListener('hashchange', route);
   route();

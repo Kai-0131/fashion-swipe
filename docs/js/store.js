@@ -1,5 +1,6 @@
 // Tiny IndexedDB key-value store. Everything personal lives here, on the phone only.
-// Keys: settings, swipes ({itemId: Swipe}), closet ([{id, kind, colors, photo: Blob}]), myPhotos, genreFixes.
+// Keys: settings, swipes ({itemId: Swipe}), closet ([{id, kind, colors, photo: Blob}]), myPhotos, genreFixes,
+// vaultKey (box key), vaultIndex (decrypted box list), vimg:<id> (box photo Blob), genreCovers ({genre: member key}).
 const DB = 'fashion-swipe';
 const STORE = 'kv';
 let dbp;

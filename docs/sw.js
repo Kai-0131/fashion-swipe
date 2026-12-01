@@ -1,12 +1,12 @@
 // Network first for everything on this site, saved copy when offline.
 // (Cache-first would keep serving old code after an update.)
-const CACHE = 'fashion-swipe-v8';
+const CACHE = 'fashion-swipe-v9';
 const SHELL = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
   'js/app.js', 'js/store.js', 'js/pack.js', 'js/learn.js', 'js/deck.js', 'js/colors.js', 'js/similar.js',
   'js/closet-match.js', 'js/drops.js', 'js/format.js', 'js/image-guard.js', 'js/backup.js', 'js/records.js',
   'js/ui/card.js', 'js/ui/swipe.js', 'js/ui/banner.js', 'js/ui/library.js', 'js/ui/detail.js',
-  'js/ui/drops.js', 'js/ui/shops.js', 'js/ui/closet.js', 'js/ui/settings.js', 'js/ui/genre-fix.js',
+  'js/ui/drops.js', 'js/ui/shops.js', 'js/ui/closet.js', 'js/ui/settings.js', 'js/ui/genre-fix.js', 'js/vault-crypto.js', 'js/vault.js', 'js/genre-index.js',
 ];
 
 self.addEventListener('install', (e) => {
