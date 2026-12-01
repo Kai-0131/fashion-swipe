@@ -31,3 +31,62 @@ test('a not-logged-in run is told apart from a failed one', async () => {
   assert.equal(runOutcome(1, 'something broke'), 'error');
   assert.equal(runOutcome(null, ''), 'error');
 });
+
+test('collectFiles gives every file a unique work name and takes only links from the Shortcuts root', async () => {
+  const { collectFiles } = await import('../tools/inbox-watch.mjs');
+  const got = collectFiles([
+    { dir: 'ROOT', rootOnlyLinks: true, names: ['Instagram.html', 'IMG_1.jpg', 'voicemail.m4a', 'link.txt'] },
+    { dir: 'SUB', names: ['Instagram.html', 'IMG_2.HEIC'] },
+  ], 'S');
+  assert.deepEqual(got.map((f) => [f.dir, f.name]), [['ROOT', 'Instagram.html'], ['ROOT', 'link.txt'], ['SUB', 'Instagram.html'], ['SUB', 'IMG_2.HEIC']]);
+  assert.equal(new Set(got.map((f) => f.workName)).size, 4);
+  assert.ok(got.every((f) => f.workName.startsWith('S-') && f.workName.endsWith(f.name)));
+});
+
+test('urlFromText finds an instagram link in shared text', async () => {
+  const { urlFromText } = await import('../tools/inbox-watch.mjs');
+  assert.equal(urlFromText('look https://www.instagram.com/reel/AbC_1/?igsh=xyz nice'), 'https://www.instagram.com/reel/AbC_1/');
+  assert.equal(urlFromText('https://example.com/a'), 'https://example.com/a');
+  assert.equal(urlFromText('no link'), null);
+});
+
+test('alreadyHave compares posts by their id, not the exact text', async () => {
+  const { alreadyHave } = await import('../tools/inbox-watch.mjs');
+  const entries = [{ source: { url: 'https://www.instagram.com/isaiahstolp_/reel/DBUl46_h3Z0/' } }];
+  assert.equal(alreadyHave('https://www.instagram.com/reel/DBUl46_h3Z0/', entries), true);
+  assert.equal(alreadyHave('https://www.instagram.com/reel/OTHER/', entries), false);
+});
+
+test('ogImage reads the cover address', async () => {
+  const { ogImage } = await import('../tools/inbox-watch.mjs');
+  assert.equal(ogImage('<meta property="og:image" content="https://x.cdn/a.jpg?a=1&amp;b=2" />'), 'https://x.cdn/a.jpg?a=1&b=2');
+  assert.equal(ogImage('<html>'), null);
+});
+
+test('validEntry accepts only well-formed entries with known genres', async () => {
+  const { validEntry } = await import('../tools/inbox-watch.mjs');
+  const ok = { file: 'a.jpg', kind: 'look', title: 't', items: ['x'], genres: ['mode'], suit: '◎', fit: '', weather: { sun: '◎', rain: '△', snow: '○' } };
+  const ids = ['mode', 'y2k'];
+  assert.equal(validEntry(ok, ids), true);
+  assert.equal(validEntry({ ...ok, genres: ['nope'] }, ids), false);
+  assert.equal(validEntry({ ...ok, genres: [] }, ids), false);
+  assert.equal(validEntry({ ...ok, kind: 'item' }, ids), false);
+  assert.equal(validEntry({ ...ok, kind: 'item', itemKind: 'accessory' }, ids), true);
+  assert.equal(validEntry({ ...ok, suit: 'great' }, ids), false);
+  assert.equal(validEntry({ ...ok, file: '../../x.jpg' }, ids), false);
+});
+
+test('boxHash ignores the processing time', async () => {
+  const { boxHash } = await import('../tools/inbox-watch.mjs');
+  const a = boxHash('E', { processedAt: 't1', failed: [], needsPose: 0 });
+  assert.equal(a, boxHash('E', { processedAt: 't2', failed: [], needsPose: 0 }));
+  assert.notEqual(a, boxHash('E2', { processedAt: 't1', failed: [], needsPose: 0 }));
+  assert.notEqual(a, boxHash('E', { processedAt: 't1', failed: [{ name: 'x' }], needsPose: 0 }));
+});
+
+test('originalName strips only the work prefix', async () => {
+  const { originalName } = await import('../tools/inbox-watch.mjs');
+  assert.equal(originalName('2026-12-01T09-34-03-142Z-0-3-Instagram.html'), 'Instagram.html');
+  assert.equal(originalName('2026-12-01T09-34-03-142Z-1-0-IMG-2026-12-01.jpg'), 'IMG-2026-12-01.jpg');
+  assert.equal(originalName('Instagram.html'), 'Instagram.html');
+});

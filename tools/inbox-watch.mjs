@@ -1,24 +1,73 @@
 // Watches the iPhone "send to clothes" inbox. Does nothing (and calls no AI) when it is empty.
-// When files are there: moves them to private/inbox/work/<stamp>/, asks Claude Code (no window) to add them
-// to private/vault/entries.json, then rebuilds the box and pushes only docs/data/vault/.
-// Settings live in private/inbox/config.json: { "dirs": [...], "claude": "claude", "ffmpeg": "...", "allowedTools": "..." }
+// Fixed code does everything that touches files, the network and git. The AI only looks at prepared
+// pictures in a work folder outside the project and writes result.json there; this script checks it.
+// Settings: private/inbox/config.json = { dirs: [{ dir, rootOnlyLinks? }], workRoot, claude, ffmpeg }
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync, copyFileSync, rmSync, renameSync } from 'node:fs';
-import { join, extname } from 'node:path';
+import { join, extname, basename } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 
 const HANDLED = new Set(['.html', '.htm', '.jpg', '.jpeg', '.png', '.heic', '.mov', '.mp4', '.txt']);
+const LINKS = new Set(['.html', '.htm', '.txt']);
 const STALE_MS = 2 * 3600 * 1000;
 const MAX_TRIES = 3;
-const POSE_RETRY_MS = 6 * 3600 * 1000;
+const KINDS = new Set(['top', 'bottom', 'outer', 'shoes', 'accessory', 'other']);
+const SUITS = new Set(['◎', '○', '△', null]);
 
 export const pickInboxFiles = (names) => names.filter((n) => !n.startsWith('.') && n.toLowerCase() !== 'desktop.ini' && HANDLED.has(extname(n).toLowerCase()));
 export const lockIsStale = (lockMtimeMs, nowMs) => nowMs - lockMtimeMs > STALE_MS;
 
+const postId = (url) => /instagram\.com\/(?:[^/?#]+\/)?(reel|p)\/([A-Za-z0-9_-]+)/.exec(url ?? '');
 export function extractInstaUrl(html) {
   const m = /<meta\s+property="og:url"\s+content="([^"]+)"/i.exec(html ?? '');
-  const id = m && /instagram\.com\/(?:[^/]+\/)?(reel|p)\/([A-Za-z0-9_-]+)/.exec(m[1]);
+  const id = m && postId(m[1]);
   return id ? `https://www.instagram.com/${id[1]}/${id[2]}/` : null;
+}
+export function urlFromText(text) {
+  const m = /https?:\/\/\S+/.exec(text ?? '');
+  if (!m) return null;
+  const id = postId(m[0]);
+  return id ? `https://www.instagram.com/${id[1]}/${id[2]}/` : m[0];
+}
+export function ogImage(html) {
+  const m = /<meta\s+property="og:image"\s+content="([^"]+)"/i.exec(html ?? '');
+  return m ? m[1].replace(/&amp;/g, '&') : null;
+}
+const ogTitle = (html) => (/<meta\s+property="og:title"\s+content="([^"]+)"/i.exec(html ?? '')?.[1] ?? '').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&#x[0-9a-f]+;/gi, '').trim();
+
+export function alreadyHave(url, entries) {
+  const id = postId(url)?.[2];
+  return entries.some((e) => (id ? postId(e.source?.url)?.[2] === id : e.source?.url === url));
+}
+
+// Every file gets its own work name, so two "Instagram.html" never overwrite each other.
+export function collectFiles(listings, stamp) {
+  const out = [];
+  listings.forEach((l, i) => {
+    for (const name of pickInboxFiles(l.names)) {
+      if (l.rootOnlyLinks && !LINKS.has(extname(name).toLowerCase())) continue;
+      out.push({ dir: l.dir, name, workName: `${stamp}-${i}-${out.length}-${name}` });
+    }
+  });
+  return out;
+}
+
+export const originalName = (workName) => workName.replace(/^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-\d+-\d+-/, '');
+
+export function validEntry(e, genreIds) {
+  if (!e || typeof e.file !== 'string' || e.file !== basename(e.file)) return false;
+  if (e.kind !== 'look' && e.kind !== 'item') return false;
+  if (e.kind === 'item' && !KINDS.has(e.itemKind)) return false;
+  if (!Array.isArray(e.genres) || !e.genres.length || e.genres.length > 3 || !e.genres.every((g) => genreIds.includes(g))) return false;
+  if (!SUITS.has(e.suit ?? null)) return false;
+  return typeof e.title === 'string' && Array.isArray(e.items);
+}
+
+// What the phone would see changes only when entries, notes or the visible inbox state change.
+export function boxHash(contentText, status) {
+  const core = { failed: status.failed ?? [], needsPose: status.needsPose ?? 0, manual: status.manual ?? 0, needsLogin: !!status.needsLogin };
+  return createHash('sha256').update(contentText).update(JSON.stringify(core)).digest('hex');
 }
 
 export function runOutcome(code, output) {
@@ -27,75 +76,159 @@ export function runOutcome(code, output) {
 }
 
 const readJson = (p, d) => { try { return JSON.parse(readFileSync(p, 'utf8')); } catch { return d; } };
-const sh = (cmd, args, opts = {}) => spawnSync(cmd, args, { encoding: 'utf8', shell: process.platform === 'win32', ...opts });
+const writeJson = (p, v) => writeFileSync(p, JSON.stringify(v, null, 1));
+const run = (cmd, args, opts = {}) => spawnSync(cmd, args, { encoding: 'utf8', ...opts });
+const runShell = (cmd, args, opts = {}) => run(cmd, args, { shell: process.platform === 'win32', ...opts }); // .cmd launchers; fixed args only
 
-function main() {
+async function main() {
   const root = 'private/inbox';
   const cfg = readJson(join(root, 'config.json'), null);
   if (!cfg) { console.error('private/inbox/config.json がありません'); process.exit(1); }
-  const status = readJson(join(root, 'status.json'), { processedAt: null, pending: 0, failed: [], needsPose: 0, lastPoseTry: null });
+  const dirs = { failed: join(root, 'failed'), done: join(root, 'done'), manual: join(root, 'manual'), logs: join(root, 'logs'), work: join(root, 'work') };
+  for (const d of Object.values(dirs)) mkdirSync(d, { recursive: true });
+  const status = readJson(join(root, 'status.json'), {});
   const tries = readJson(join(root, 'tries.json'), {});
-
-  // New files from the iPhone plus earlier failures that still have tries left.
-  const incoming = cfg.dirs.flatMap((d) => (existsSync(d) ? pickInboxFiles(readdirSync(d)).map((n) => ({ dir: d, name: n })) : []));
-  const retryDir = join(root, 'failed');
-  const retries = existsSync(retryDir) ? pickInboxFiles(readdirSync(retryDir)).filter((n) => (tries[n] ?? 0) < MAX_TRIES).map((n) => ({ dir: retryDir, name: n })) : [];
-  const entries = readJson('private/vault/entries.json', { entries: [] }).entries;
-  const posesDue = entries.some((e) => e.needsPose) && (!status.lastPoseTry || Date.now() - Date.parse(status.lastPoseTry) > POSE_RETRY_MS);
-  if (!incoming.length && !retries.length && !posesDue) return; // nothing to do: no AI call
+  const reasons = readJson(join(root, 'reasons.json'), {});
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
 
   const lock = join(root, 'lock');
   if (existsSync(lock)) { if (!lockIsStale(statSync(lock).mtimeMs, Date.now())) return; rmSync(lock); }
+
+  // Files left in a work folder by a crash go back to the retry queue.
+  for (const w of readdirSync(dirs.work)) for (const n of pickInboxFiles(readdirSync(join(dirs.work, w)))) renameSync(join(dirs.work, w, n), join(dirs.failed, n));
+
+  const listings = cfg.dirs.filter((d) => existsSync(d.dir)).map((d) => ({ ...d, names: readdirSync(d.dir) }));
+  const incoming = collectFiles(listings, stamp);
+  const retries = pickInboxFiles(readdirSync(dirs.failed)).filter((n) => (tries[n] ?? 0) < MAX_TRIES).map((n) => ({ dir: dirs.failed, name: n, workName: n }));
+  if (!incoming.length && !retries.length && !status.unpublished) return; // nothing to do: no AI call, no git
+
   writeFileSync(lock, new Date().toISOString());
-  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const work = join(root, 'work', stamp);
-  mkdirSync(work, { recursive: true });
-  mkdirSync(join(root, 'logs'), { recursive: true });
+  const log = [];
   try {
-    // Copy (forces iCloud to download the file), then remove the original.
-    for (const f of [...incoming, ...retries]) { copyFileSync(join(f.dir, f.name), join(work, f.name)); rmSync(join(f.dir, f.name)); }
-    const names = readdirSync(work);
-    const prompt = `${readFileSync(join(root, 'prompt.md'), 'utf8')}\n\n今回の作業フォルダ: ${work}\n今回のファイル: ${names.join(', ') || '(なし。決めポーズ待ちの差し替えだけ)'}\n結果は ${join(work, 'result.json')} に書く。\n`;
-    const r = sh(cfg.claude, ['-p', '--chrome', '--permission-mode', 'acceptEdits', '--allowedTools', `"${cfg.allowedTools}"`, '--output-format', 'text'],
-      { input: prompt, cwd: process.cwd(), timeout: 60 * 60 * 1000, env: { ...process.env, FFMPEG: cfg.ffmpeg } });
-    writeFileSync(join(root, 'logs', `${stamp}.log`), `exit ${r.status}\n${r.stdout ?? ''}\n${r.stderr ?? ''}`);
-    const outcome = runOutcome(r.status, `${r.stdout ?? ''}${r.stderr ?? ''}`);
-    const result = readJson(join(work, 'result.json'), { files: [] });
-    const byName = Object.fromEntries((result.files ?? []).map((x) => [x.name, x]));
+    const entriesPath = 'private/vault/entries.json';
+    const vault = readJson(entriesPath, { entries: [] });
+    const genreIds = readJson('config/genres.json', { genres: [] }).genres.map((g) => g.id);
+    const stage = join(cfg.workRoot, stamp);
+    const keep = join(dirs.work, stamp); // copies kept inside the project until this run ends
+    mkdirSync(stage, { recursive: true });
+    mkdirSync(keep, { recursive: true });
 
-    mkdirSync(retryDir, { recursive: true });
-    mkdirSync(join(root, 'done'), { recursive: true });
-    const failed = [];
-    for (const n of names.filter((x) => x !== 'result.json' && x !== 'poses')) {
-      if (!pickInboxFiles([n]).length) continue;
-      const res = byName[n];
-      if (res?.ok) { renameSync(join(work, n), join(root, 'done', `${stamp}-${n}`)); delete tries[n]; continue; }
-      // Not signed in is not the file's fault: keep it without using up a try.
-      if (outcome !== 'login') tries[n] = (tries[n] ?? 0) + 1;
-      renameSync(join(work, n), join(retryDir, n));
-      failed.push({ name: n, reason: outcome === 'login' ? 'パソコンの Claude のログインが必要 (ファイルは待機中)' : res?.reason ?? (r.status === 0 ? '結果が書かれなかった' : '処理が途中で止まった'), tries: tries[n] ?? 0 });
+    // Copy first (this also makes iCloud download the file), remove the original only after the copy worked.
+    const files = [];
+    for (const f of [...incoming, ...retries]) {
+      try { copyFileSync(join(f.dir, f.name), join(keep, f.workName)); rmSync(join(f.dir, f.name)); files.push(f.workName); }
+      catch (e) { log.push(`コピーできなかった (次の回にもう一度): ${f.name} ${e.message}`); }
     }
-    const after = readJson('private/vault/entries.json', { entries: [] }).entries;
-    Object.assign(status, { processedAt: new Date().toISOString(), pending: 0, failed, needsPose: after.filter((e) => e.needsPose).length, needsLogin: outcome === 'login' });
-    if (posesDue) status.lastPoseTry = new Date().toISOString();
-    writeFileSync(join(root, 'status.json'), JSON.stringify(status, null, 1));
-    writeFileSync(join(root, 'tries.json'), JSON.stringify(tries, null, 1));
 
-    const branch = sh('git', ['rev-parse', '--abbrev-ref', 'HEAD']).stdout.trim();
-    if (branch !== 'main') { writeFileSync(join(root, 'logs', `${stamp}-stopped.log`), `main 以外 (${branch}) にいるので公開しなかった。main に戻れば次の回に公開する`); return; }
-    // Only the box may change outside private/. Anything else stops the push.
-    const changed = sh('git', ['status', '--porcelain']).stdout.split('\n').filter(Boolean).map((l) => l.slice(3));
-    const stray = changed.filter((p) => !p.startsWith('docs/data/vault/') && !p.startsWith('private/'));
-    if (stray.length) { writeFileSync(join(root, 'logs', `${stamp}-stopped.log`), `docs/data/vault 以外が変わったので公開しなかった:\n${stray.join('\n')}`); return; }
-    const b = sh('node', ['tools/build-vault.mjs']);
-    const t = sh('npm', ['test']);
-    if (b.status !== 0 || t.status !== 0) { writeFileSync(join(root, 'logs', `${stamp}-stopped.log`), `作り直しかテストが失敗:\n${b.stderr}\n${t.stdout?.slice(-2000)}`); return; }
-    sh('git', ['add', 'docs/data/vault']);
-    const c = sh('git', ['commit', '-m', `data: inbox ${stamp}`]);
-    if (c.status === 0) sh('git', ['push', 'origin', 'main']);
+    const fail = (w, reason, countTry = true) => { if (countTry) tries[w] = (tries[w] ?? 0) + 1; reasons[w] = reason; renameSync(join(keep, w), join(dirs.failed, w)); };
+    const done = (w) => { renameSync(join(keep, w), join(dirs.done, w)); delete tries[w]; delete reasons[w]; };
+
+    // Prepare pictures for the AI with fixed code.
+    const items = [];
+    for (const w of files) {
+      const ext = extname(w).toLowerCase();
+      const src = join(keep, w);
+      try {
+        if (ext === '.html' || ext === '.htm' || ext === '.txt') {
+          const text = readFileSync(src, 'utf8');
+          const url = ext === '.txt' ? urlFromText(text) : extractInstaUrl(text);
+          if (!url) { fail(w, '投稿の住所が見つからない'); continue; }
+          if (alreadyHave(url, vault.entries)) { done(w); log.push(`もう入っている: ${url}`); continue; }
+          const cover = ext === '.txt' ? null : ogImage(text);
+          if (!cover) { renameSync(src, join(dirs.manual, w)); log.push(`表紙が無いので会話で処理: ${url}`); continue; }
+          const res = await fetch(cover);
+          if (!res.ok) { fail(w, `表紙が取れない (${res.status})`); continue; }
+          const pic = `${w}.cover.jpg`;
+          writeFileSync(join(stage, pic), Buffer.from(await res.arrayBuffer()));
+          items.push({ work: w, pictures: [pic], url, sourceName: ogTitle(text) || 'Instagram', needsPose: /\/reel\//.test(url) });
+        } else if (ext === '.heic') {
+          const pic = `${w}.jpg`;
+          const r = run(cfg.ffmpeg, ['-v', 'error', '-y', '-i', src, join(stage, pic)]);
+          if (r.status !== 0) { fail(w, 'heic を変換できない'); continue; }
+          items.push({ work: w, pictures: [pic], url: '', sourceName: '共有した写真', needsPose: false });
+        } else if (ext === '.jpg' || ext === '.jpeg' || ext === '.png') {
+          copyFileSync(src, join(stage, w));
+          items.push({ work: w, pictures: [w], url: '', sourceName: '共有した写真', needsPose: false });
+        } else if (ext === '.mov' || ext === '.mp4') {
+          const r = run(process.execPath, ['tools/video-poses.mjs', src, stage], { env: { ...process.env, FFMPEG: cfg.ffmpeg }, maxBuffer: 1 << 26 });
+          const looks = r.status === 0 ? JSON.parse(r.stdout) : null;
+          if (!looks?.length) { fail(w, '動画からコマを切り出せない'); continue; }
+          items.push({ work: w, pictures: looks.flatMap((l) => l.picks.map((p) => basename(p.file))), url: '', sourceName: '共有した動画', needsPose: false, looks: looks.length });
+        }
+      } catch (e) { fail(w, `準備で止まった: ${e.message}`); }
+    }
+
+    let outcome = 'ok';
+    if (items.length) {
+      writeJson(join(stage, 'items.json'), items.map(({ work, pictures, looks }) => ({ item: work, pictures, looks: looks ?? 1 })));
+      const prompt = `${readFileSync(join(root, 'prompt.md'), 'utf8')}\n\n系統の id: ${genreIds.join(' / ')}\n`;
+      const r = runShell(cfg.claude, ['-p', '--no-chrome', '--setting-sources', 'project', '--permission-mode', 'acceptEdits',
+        '--allowedTools', '"Read Write"', '--disallowedTools', '"Bash Edit WebFetch WebSearch NotebookEdit Task mcp__claude-in-chrome"', '--output-format', 'text'],
+      { input: prompt, cwd: stage, timeout: 30 * 60 * 1000 });
+      writeFileSync(join(dirs.logs, `${stamp}.log`), `exit ${r.status}\n${r.stdout ?? ''}\n${r.stderr ?? ''}`);
+      outcome = runOutcome(r.status, `${r.stdout ?? ''}${r.stderr ?? ''}`);
+      const result = readJson(join(stage, 'result.json'), { items: [] });
+      const byItem = Object.fromEntries((result.items ?? []).map((x) => [x.item, x]));
+      const day = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+      for (const it of items) {
+        if (outcome === 'login') { fail(it.work, 'パソコンの Claude のログインが必要 (待機中)', false); continue; }
+        const res = byItem[it.work];
+        const good = (res?.entries ?? []).filter((e) => validEntry(e, genreIds) && it.pictures.includes(e.file));
+        if (!res?.ok || !good.length) { fail(it.work, res?.reason ?? '振り分けの結果が無いか形が違う'); continue; }
+        for (const e of good) {
+          const id = `${day}-inbox-${createHash('sha1').update(it.work + e.file).digest('hex').slice(0, 8)}`;
+          const file = `${id}.jpg`;
+          if (extname(e.file).toLowerCase() === '.png') run(cfg.ffmpeg, ['-v', 'error', '-y', '-i', join(stage, e.file), join('private/vault/img', file)]);
+          else copyFileSync(join(stage, e.file), join('private/vault/img', file));
+          const entry = { id, file, added: new Date().toISOString().slice(0, 10), kind: e.kind, title: e.title, items: e.items, genres: e.genres,
+            suit: e.suit ?? null, fit: e.fit ?? '', weather: e.weather ?? null, source: { name: it.sourceName, url: it.url }, origin: 'insta' };
+          if (e.kind === 'item') entry.itemKind = e.itemKind;
+          if (it.needsPose) entry.needsPose = true;
+          vault.entries.push(entry);
+        }
+        done(it.work);
+      }
+      writeJson(entriesPath, vault);
+    }
+    rmSync(stage, { recursive: true, force: true });
+    rmSync(keep, { recursive: true, force: true });
+
+    // What the app shows about the inbox.
+    const failedNow = pickInboxFiles(readdirSync(dirs.failed)).map((n) => ({ name: originalName(n), reason: reasons[n] ?? '', tries: tries[n] ?? 0 }));
+    Object.assign(status, {
+      processedAt: new Date().toISOString(), pending: 0, failed: failedNow, manual: pickInboxFiles(readdirSync(dirs.manual)).length,
+      needsPose: vault.entries.filter((e) => e.needsPose).length, needsLogin: outcome === 'login',
+    });
+    writeJson(join(root, 'tries.json'), tries);
+    writeJson(join(root, 'reasons.json'), reasons);
+
+    // Publish only when what the phone sees has changed, only from main, only the box.
+    const hash = boxHash(JSON.stringify(vault) + (existsSync('private/vault/notes.json') ? readFileSync('private/vault/notes.json', 'utf8') : ''), status);
+    if (hash === status.lastHash && !status.unpublished) return;
+    status.unpublished = true;
+    const stop = (why) => log.push(`公開しなかった: ${why}`);
+    const branch = runShell('git', ['rev-parse', '--abbrev-ref', 'HEAD']).stdout.trim();
+    if (branch !== 'main') return stop(`main 以外 (${branch}) にいる。main に戻ると次の回に公開する`);
+    const stray = runShell('git', ['status', '--porcelain']).stdout.split('\n').filter(Boolean).map((l) => l.slice(3)).filter((p) => !p.startsWith('docs/data/vault/') && !p.startsWith('private/'));
+    if (stray.length) return stop(`箱以外の変更がある: ${stray.join(', ')}`);
+    runShell('git', ['fetch', '-q', 'origin', 'main']);
+    const ahead = runShell('git', ['rev-list', '--count', 'origin/main..main']).stdout.trim();
+    const behind = runShell('git', ['rev-list', '--count', 'main..origin/main']).stdout.trim();
+    if (ahead !== '0' || behind !== '0') return stop(`手元の main とネットの main がずれている (先 ${ahead} / 後 ${behind})`);
+    const b = run(process.execPath, ['tools/build-vault.mjs']);
+    const t = runShell('npm', ['test']);
+    if (b.status !== 0 || t.status !== 0) { writeJson(join(root, 'status.json'), status); return stop(`作り直しかテストが失敗\n${b.stderr}\n${(t.stdout ?? '').slice(-1500)}`); }
+    runShell('git', ['add', 'docs/data/vault']);
+    const c = runShell('git', ['commit', '-q', '-m', `data: inbox ${stamp}`]);
+    const p = c.status === 0 ? runShell('git', ['push', '-q', 'origin', 'main']) : c;
+    if (p.status !== 0) return stop(`push が失敗: ${p.stderr}`);
+    Object.assign(status, { unpublished: false, lastHash: hash });
+    log.push('公開した');
   } finally {
+    writeJson(join(root, 'status.json'), status);
+    if (log.length) writeFileSync(join(dirs.logs, `${stamp}-notes.log`), log.join('\n'));
     rmSync(lock, { force: true });
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) main();
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) await main();
