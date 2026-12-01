@@ -96,3 +96,10 @@ test('running out of usage waits like a sign-out', async () => {
   assert.equal(runOutcome(1, "You're out of usage credits. Switch to another model"), 'limit');
   assert.equal(runOutcome(1, 'Claude usage limit reached'), 'limit');
 });
+
+test('the numbered sheet can never be saved as an outfit photo', async () => {
+  const { pickable } = await import('../tools/inbox-watch.mjs');
+  const it = { pictures: ['w.sheet.jpg', 'w.f01.jpg', 'w.f02.jpg'], sheet: 'w.sheet.jpg' };
+  assert.deepEqual(pickable(it), ['w.f01.jpg', 'w.f02.jpg']);
+  assert.deepEqual(pickable({ pictures: ['a.jpg'] }), ['a.jpg']);
+});

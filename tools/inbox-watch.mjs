@@ -64,6 +64,9 @@ export function validEntry(e, genreIds) {
   return typeof e.title === 'string' && Array.isArray(e.items);
 }
 
+// Pictures the AI may choose as the saved photo (never the numbered overview sheet).
+export const pickable = (it) => it.pictures.filter((p) => p !== it.sheet);
+
 // What the phone would see changes only when entries, notes or the visible inbox state change.
 export function boxHash(contentText, status) {
   const core = { failed: status.failed ?? [], needsPose: status.needsPose ?? 0, manual: status.manual ?? 0, needsLogin: !!status.needsLogin };
@@ -141,7 +144,16 @@ async function main() {
           if (!res.ok) { fail(w, `表紙が取れない (${res.status})`); continue; }
           const pic = `${w}.cover.jpg`;
           writeFileSync(join(stage, pic), Buffer.from(await res.arrayBuffer()));
-          items.push({ work: w, pictures: [pic], url, sourceName: ogTitle(text) || 'Instagram', needsPose: /\/reel\//.test(url) });
+          const sourceName = ogTitle(text) || 'Instagram';
+          if (/\/reel\//.test(url)) {
+            // Still moments from the reel itself (signed-out throwaway browser, fixed code). If that fails, the cover waits for a pose.
+            const r = run(process.execPath, ['tools/reel-frames.mjs', url, stage, w], { timeout: 6 * 60 * 1000, maxBuffer: 1 << 24, env: { ...process.env, ...(cfg.edge ? { EDGE: cfg.edge } : {}) } });
+            let got = null;
+            try { got = r.status === 0 ? JSON.parse(r.stdout) : null; } catch {}
+            if (got?.frames?.length) { items.push({ work: w, pictures: [got.sheet, ...got.frames.map((f) => f.file)], sheet: got.sheet, url, sourceName, needsPose: false }); continue; }
+            log.push(`リールのコマが取れず表紙で入れる: ${url} ${(r.stderr ?? '').trim().slice(0, 200)}`);
+          }
+          items.push({ work: w, pictures: [pic], url, sourceName, needsPose: /\/reel\//.test(url) });
         } else if (ext === '.heic') {
           const pic = `${w}.jpg`;
           const r = run(cfg.ffmpeg, ['-v', 'error', '-y', '-i', src, join(stage, pic)]);
@@ -161,7 +173,7 @@ async function main() {
 
     let outcome = 'ok';
     if (items.length) {
-      writeJson(join(stage, 'items.json'), items.map(({ work, pictures, looks }) => ({ item: work, pictures, looks: looks ?? 1 })));
+      writeJson(join(stage, 'items.json'), items.map(({ work, pictures, looks, sheet }) => (sheet ? { item: work, sheet, pictures: pictures.filter((p) => p !== sheet) } : { item: work, pictures, looks: looks ?? 1 })));
       const prompt = `${readFileSync(join(root, 'prompt.md'), 'utf8')}\n\n系統の id: ${genreIds.join(' / ')}\n`;
       const r = runShell(cfg.claude, ['-p', '--model', cfg.model ?? 'sonnet', '--no-chrome', '--setting-sources', 'project', '--permission-mode', 'acceptEdits',
         '--allowedTools', '"Read Write"', '--disallowedTools', '"Bash Edit WebFetch WebSearch NotebookEdit Task mcp__claude-in-chrome"', '--output-format', 'text'],
@@ -176,7 +188,7 @@ async function main() {
         // A written result wins over words in the AI's reply.
         if (!res && outcome === 'login') { fail(it.work, 'パソコンの Claude のログインが必要 (待機中)', false); continue; }
         if (!res && outcome === 'limit') { fail(it.work, 'Claude の使える量が尽きた (回復したら次の回に処理)', false); continue; }
-        const good = (res?.entries ?? []).filter((e) => validEntry(e, genreIds) && it.pictures.includes(e.file));
+        const good = (res?.entries ?? []).filter((e) => validEntry(e, genreIds) && pickable(it).includes(e.file));
         if (!res?.ok || !good.length) { fail(it.work, res?.reason ?? '振り分けの結果が無いか形が違う'); continue; }
         for (const e of good) {
           const id = `${day}-inbox-${createHash('sha1').update(it.work + e.file).digest('hex').slice(0, 8)}`;
