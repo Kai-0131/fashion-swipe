@@ -9,7 +9,7 @@ export function toMembers({ entries = [], swipes = {}, myPhotos = [], genreFixes
   const boxIds = new Set();
   for (const e of entries) {
     boxIds.add(e.id);
-    out.push({ key: `box:${e.id}`, source: e.origin === 'memo' ? 'memo' : 'insta', id: e.id, kind: e.kind, itemKind: e.itemKind, genres: e.genres ?? [], suit: e.suit ?? null, at: e.added ?? '0000', title: e.title, entry: e });
+    out.push({ key: `box:${e.id}`, source: e.origin === 'memo' ? 'memo' : 'insta', id: e.id, kind: e.kind, itemKind: e.itemKind, genres: genreFixes[`box:${e.id}`] ?? e.genres ?? [], suit: e.suit ?? null, at: e.added ?? '0000', title: e.title, entry: e });
   }
   for (const p of myPhotos) {
     if (boxIds.has(p.id)) continue;
@@ -44,4 +44,26 @@ export function buildGenreIndex(members, { covers = {}, genreOrder = [] }) {
   const acc = row(members, 'accessory', covers);
   if (acc.count > 0) rows.push(acc);
   return rows;
+}
+
+// Looks (whole outfits) and single items are shown apart in the library.
+export const sideOf = (m) => (m.kind === 'look' ? 'look' : 'item');
+
+const SUIT_POINTS = { '◎': 3, '○': 2, '△': 1 };
+const likePoints = (m) => (m.source === 'swipe' && m.swipe?.verdict === 'fav' ? 2 : 1);
+
+// Stars per genre: like = share of the top genre's points (fav counts twice); suit = mean of ◎○△, needs 3 marks.
+export function ratingsOf(members) {
+  const groups = {};
+  const add = (g, m) => (groups[g] ??= []).push(m);
+  for (const m of members) { for (const g of m.genres) add(g, m); if (isAccessory(m)) add('accessory', m); }
+  const points = Object.fromEntries(Object.entries(groups).map(([g, list]) => [g, list.reduce((n, m) => n + likePoints(m), 0)]));
+  const max = Math.max(1, ...Object.values(points));
+  const out = {};
+  for (const [g, list] of Object.entries(groups)) {
+    const marks = list.map((m) => SUIT_POINTS[m.suit]).filter(Boolean);
+    const avg = marks.length >= 3 ? marks.reduce((a, b) => a + b, 0) / marks.length : null;
+    out[g] = { like: Math.max(1, Math.ceil((points[g] / max) * 5)), suit: avg == null ? null : Math.round(1 + (avg - 1) * 2) };
+  }
+  return out;
 }

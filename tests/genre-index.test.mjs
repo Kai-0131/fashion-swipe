@@ -68,3 +68,40 @@ test('cover falls back to newest when the chosen one is gone', () => {
   assert.equal(buildGenreIndex(m, { covers: { mode: chosen }, genreOrder: order })[0].cover.id, 'a');
   assert.equal(buildGenreIndex(m, { covers: { mode: 'gone' }, genreOrder: order })[0].cover.id, 'b');
 });
+
+test('sideOf puts looks, memo photos and swipe looks on the look side', async () => {
+  const { sideOf } = await import('../docs/js/genre-index.js');
+  const m = toMembers({ ...base, entries: [entry({ id: 'l' }), entry({ id: 'i', kind: 'item', itemKind: 'bottom' })], myPhotos: [{ id: 'p', genres: ['mode'] }],
+    swipes: { a: swipe({ itemId: 'a', kind: 'look' }), b: swipe({ itemId: 'b' }) } });
+  assert.deepEqual(Object.fromEntries(m.map((x) => [x.id, sideOf(x)])), { l: 'look', i: 'item', p: 'look', a: 'look', b: 'item' });
+});
+
+test('genre fixes apply to box entries', () => {
+  const m = toMembers({ ...base, entries: [entry({ id: 'x', genres: ['mode'] })], genreFixes: { 'box:x': ['y2k'] } });
+  assert.deepEqual(m[0].genres, ['y2k']);
+});
+
+test('like stars scale to the top genre with fav counted twice', async () => {
+  const { ratingsOf } = await import('../docs/js/genre-index.js');
+  const m = toMembers({ ...base, swipes: {
+    a: swipe({ itemId: 'a', verdict: 'fav', snapshot: { genres: ['cityboy'] } }), b: swipe({ itemId: 'b', snapshot: { genres: ['cityboy'] } }),
+    c: swipe({ itemId: 'c', snapshot: { genres: ['mode'] } }) } });
+  const r = ratingsOf(m);
+  assert.equal(r.cityboy.like, 5);
+  assert.equal(r.mode.like, 2);
+});
+
+test('suit stars average marked members and need three', async () => {
+  const { ratingsOf } = await import('../docs/js/genre-index.js');
+  const m = toMembers({ ...base, entries: [entry({ id: 'a', suit: '◎' }), entry({ id: 'b', suit: '◎' }), entry({ id: 'c', suit: '○' }), entry({ id: 'd', suit: null })] });
+  assert.equal(ratingsOf(m).mode.suit, 4);
+  const two = toMembers({ ...base, entries: [entry({ id: 'a', suit: '◎' }), entry({ id: 'b', suit: '△' })] });
+  assert.equal(ratingsOf(two).mode.suit, null);
+});
+
+test('a genre with no marks has suit null', async () => {
+  const { ratingsOf } = await import('../docs/js/genre-index.js');
+  const m = toMembers({ ...base, myPhotos: [{ id: 'p1', genres: ['mode'] }, { id: 'p2', genres: ['mode'] }, { id: 'p3', genres: ['mode'] }] });
+  assert.equal(ratingsOf(m).mode.suit, null);
+  assert.equal(ratingsOf(m).mode.like, 5);
+});
