@@ -1,19 +1,19 @@
 {
   "genres": [
-    { "id": "amekaji-work", "nameJa": "アメカジ・ワーク古着", "neighbors": ["military", "western", "outdoor-classic", "vintage-sports", "90s-denim"] },
-    { "id": "90s-denim", "nameJa": "90年代のだぼだぼデニム", "neighbors": ["skate", "vintage-sports", "y2k", "amekaji-work"] },
-    { "id": "prep-casual", "nameJa": "崩したプレッピー", "neighbors": ["knit-leather", "cityboy", "minimal"] },
-    { "id": "cityboy", "nameJa": "シティボーイ", "neighbors": ["prep-casual", "minimal", "outdoor-classic", "skate"] },
-    { "id": "vintage-sports", "nameJa": "古着のスポーツ物", "neighbors": ["90s-denim", "amekaji-work", "y2k", "skate"] },
-    { "id": "knit-leather", "nameJa": "ニット×レザー", "neighbors": ["prep-casual", "western", "mode"] },
-    { "id": "skate", "nameJa": "スケーター", "neighbors": ["90s-denim", "vintage-sports", "cityboy", "tech-street"] },
-    { "id": "military", "nameJa": "ミリタリー", "neighbors": ["amekaji-work", "outdoor-classic", "tech-street"] },
-    { "id": "western", "nameJa": "ウエスタン", "neighbors": ["amekaji-work", "knit-leather"] },
-    { "id": "gorpcore", "nameJa": "ゴープコア（アウトドア機能服）", "neighbors": ["outdoor-classic", "tech-street"] },
-    { "id": "minimal", "nameJa": "ミニマル", "neighbors": ["prep-casual", "cityboy", "mode"] },
-    { "id": "mode", "nameJa": "モード", "neighbors": ["minimal", "knit-leather", "tech-street"] },
-    { "id": "tech-street", "nameJa": "テック系ストリート", "neighbors": ["skate", "military", "gorpcore", "mode"] },
-    { "id": "y2k", "nameJa": "Y2K", "neighbors": ["90s-denim", "vintage-sports"] },
-    { "id": "outdoor-classic", "nameJa": "クラシックアウトドア", "neighbors": ["amekaji-work", "cityboy", "military", "gorpcore"] }
+    { "id": "amekaji-work", "nameJa": "アメカジ・ワーク古着", "neighbors": ["military", "western", "outdoor-classic", "vintage-sports", "90s-denim"], "searchWords": {"base": ["#アメカジ", "#workwear", "#古着コーデ"], "sun": ["アメカジ 冬コーデ", "workwear winter outfit"], "rain": ["アメカジ 雨の日コーデ", "workwear rainy day"], "snow": ["ワークブーツ 雪", "workwear snow outfit"]} },
+    { "id": "90s-denim", "nameJa": "90年代のだぼだぼデニム", "neighbors": ["skate", "vintage-sports", "y2k", "amekaji-work"], "searchWords": {"base": ["#バギーデニム", "#baggyjeans", "#90sfashion"], "sun": ["バギーデニム 冬コーデ", "baggy jeans winter outfit"], "rain": ["バギーパンツ 雨の日", "baggy jeans rainy day outfit"], "snow": ["バギーデニム ブーツ", "baggy jeans snow boots"]} },
+    { "id": "prep-casual", "nameJa": "崩したプレッピー", "neighbors": ["knit-leather", "cityboy", "minimal"], "searchWords": {"base": ["#プレッピー", "#preppystyle", "#ivystyle"], "sun": ["プレッピー 冬コーデ", "preppy winter outfit men"], "rain": ["トラッド 雨の日コーデ", "preppy rainy day outfit"], "snow": ["ダッフルコート コーデ", "preppy snow outfit"]} },
+    { "id": "cityboy", "nameJa": "シティボーイ", "neighbors": ["prep-casual", "minimal", "outdoor-classic", "skate"], "searchWords": {"base": ["#シティボーイ", "#cityboy"], "sun": ["シティボーイ 冬コーデ", "cityboy winter"], "rain": ["シティボーイ 雨の日", "cityboy rain"], "snow": ["シティボーイ ダウン", "cityboy snow"]} },
+    { "id": "vintage-sports", "nameJa": "古着のスポーツ物", "neighbors": ["90s-denim", "amekaji-work", "y2k", "skate"], "searchWords": {"base": ["#ブロークコア", "#blokecore", "#trackjacket"], "sun": ["ブロークコア 冬", "track jacket winter outfit"], "rain": ["ユニフォーム 雨の日コーデ", "blokecore rain"], "snow": ["ベンチコート コーデ", "track jacket puffer layering"]} },
+    { "id": "knit-leather", "nameJa": "ニット×レザー", "neighbors": ["prep-casual", "western", "mode"], "searchWords": {"base": ["#ケーブルニット", "#vintageleatherjacket"], "sun": ["レザージャケット 冬コーデ", "leather jacket winter outfit men"], "rain": ["ケーブルニット 雨の日", "knit layering rainy day"], "snow": ["ムートン コーデ", "shearling jacket outfit men"]} },
+    { "id": "skate", "nameJa": "スケーター", "neighbors": ["90s-denim", "vintage-sports", "cityboy", "tech-street"], "searchWords": {"base": ["#スケーターファッション", "#skaterstyle"], "sun": ["スケーター 冬コーデ", "skater winter outfit"], "rain": ["スケーター 雨の日", "skater rainy day outfit"], "snow": ["スケーター ダウン", "skater snow outfit"]} },
+    { "id": "military", "nameJa": "ミリタリー", "neighbors": ["amekaji-work", "outdoor-classic", "tech-street"], "searchWords": {"base": ["#ミリタリーコーデ", "#militarystyle"], "sun": ["ミリタリー 冬コーデ", "military jacket winter outfit men"], "rain": ["M65 雨の日", "field jacket rainy day"], "snow": ["N3B コーデ", "military parka snow outfit"]} },
+    { "id": "western", "nameJa": "ウエスタン", "neighbors": ["amekaji-work", "knit-leather"], "searchWords": {"base": ["#ウエスタンコーデ", "#westernstyle"], "sun": ["ウエスタン 冬コーデ", "western winter outfit men"], "rain": ["ウエスタンブーツ 雨", "western rainy day outfit"], "snow": ["ボアジャケット ウエスタン", "western shearling outfit"]} },
+    { "id": "gorpcore", "nameJa": "ゴープコア（アウトドア機能服）", "neighbors": ["outdoor-classic", "tech-street"], "searchWords": {"base": ["#ゴープコア", "#gorpcore", "#arcteryx"], "sun": ["ゴープコア 冬", "gorpcore winter outfit"], "rain": ["ゴープコア 雨", "gorpcore rain"], "snow": ["ゴープコア 雪", "gorpcore snow"]} },
+    { "id": "minimal", "nameJa": "ミニマル", "neighbors": ["prep-casual", "cityboy", "mode"], "searchWords": {"base": ["#ミニマルコーデ", "#セットアップコーデ", "#relaxedtailoring"], "sun": ["セットアップ 冬コーデ", "relaxed tailoring winter"], "rain": ["トレンチコート 雨", "trench coat rainy outfit men"], "snow": ["ウールコート 雪", "wool coat snow outfit men"]} },
+    { "id": "mode", "nameJa": "モード", "neighbors": ["minimal", "knit-leather", "tech-street"], "searchWords": {"base": ["#モノトーンコーデ", "#黒コーデ", "#modefashion"], "sun": ["モノトーン 冬コーデ", "monochrome wide pants winter"], "rain": ["黒コーデ 雨の日", "all black rainy day outfit"], "snow": ["黒コーデ 雪", "all black snow outfit"]} },
+    { "id": "tech-street", "nameJa": "テック系ストリート", "neighbors": ["skate", "military", "gorpcore", "mode"], "searchWords": {"base": ["#テックウェア", "#techwear"], "sun": ["テックウェア 冬", "techwear winter outfit"], "rain": ["テックウェア 雨", "techwear rain outfit"], "snow": ["テックウェア 雪", "techwear snow outfit"]} },
+    { "id": "y2k", "nameJa": "Y2K", "neighbors": ["90s-denim", "vintage-sports"], "searchWords": {"base": ["#シルバーアクセ", "#walletchain", "#y2kstreetwear"], "sun": ["シルバーアクセ 冬コーデ", "y2k streetwear winter outfit"], "rain": ["y2k streetwear rainy day", "バルーンデニム 雨"], "snow": ["y2k streetwear snow boots", "バギーデニム 雪"]} },
+    { "id": "outdoor-classic", "nameJa": "クラシックアウトドア", "neighbors": ["amekaji-work", "cityboy", "military", "gorpcore"], "searchWords": {"base": ["#アウトドアコーデ", "#outdoorstyle"], "sun": ["フリース 冬コーデ", "outdoor classic winter outfit"], "rain": ["マウンテンパーカー 雨", "mountain parka rainy day"], "snow": ["ダウン アウトドア コーデ", "down jacket outdoor outfit"]} }
   ]
 }

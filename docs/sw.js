@@ -6,7 +6,7 @@ const SHELL = [
   'js/app.js', 'js/store.js', 'js/pack.js', 'js/learn.js', 'js/deck.js', 'js/colors.js', 'js/similar.js',
   'js/closet-match.js', 'js/drops.js', 'js/format.js', 'js/image-guard.js', 'js/backup.js', 'js/records.js',
   'js/ui/card.js', 'js/ui/swipe.js', 'js/ui/banner.js', 'js/ui/library.js', 'js/ui/detail.js',
-  'js/ui/drops.js', 'js/ui/shops.js', 'js/ui/closet.js', 'js/ui/settings.js', 'js/ui/genre-fix.js', 'js/vault-crypto.js', 'js/vault.js', 'js/genre-index.js',
+  'js/ui/drops.js', 'js/ui/shops.js', 'js/ui/closet.js', 'js/ui/settings.js', 'js/ui/genre-fix.js', 'js/vault-crypto.js', 'js/vault.js', 'js/genre-index.js', 'js/ui/vault-sheet.js',
 ];
 
 self.addEventListener('install', (e) => {

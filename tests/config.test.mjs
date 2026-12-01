@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadTables } from '../pipeline/classify.mjs';
+import { readFileSync } from 'node:fs';
 
 const T = loadTables('config');
 const ids = new Set(T.genres.genres.map((g) => g.id));
@@ -47,4 +48,14 @@ test('people have names, known genres and a search phrase', () => {
     for (const g of p.genres) assert.ok(ids.has(g), `${p.name}: ${g}`);
     if (p.instagram) assert.match(p.instagramSource, /^https:\/\//, p.name);
   }
+});
+
+test('every genre has searchWords with base/sun/rain/snow arrays', () => {
+  for (const g of T.genres.genres) {
+    for (const k of ['base', 'sun', 'rain', 'snow']) {
+      assert.ok(Array.isArray(g.searchWords?.[k]) && g.searchWords[k].length > 0, `${g.id}.${k}`);
+    }
+  }
+  const pub = JSON.parse(readFileSync('docs/data/genres.json', 'utf8'));
+  assert.deepEqual(pub.genres.map((g) => g.searchWords), T.genres.genres.map((g) => g.searchWords));
 });

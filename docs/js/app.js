@@ -92,7 +92,7 @@ export function route() {
     return;
   }
   if (name === 'detail') renderDetail(view, decodeURIComponent(arg || ''));
-  else (ROUTES[name] ?? renderSwipe)(view);
+  else (ROUTES[name] ?? renderSwipe)(view, arg);
   window.scrollTo(0, 0);
 }
 
