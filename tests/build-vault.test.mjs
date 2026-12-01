@@ -1,0 +1,94 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { buildVault } from '../tools/build-vault.mjs';
+import { newKeyB64, importKey, decryptJson, decryptBytes } from '../docs/js/vault-crypto.js';
+import { validateIndex } from '../docs/js/vault.js';
+
+function setup(entries) {
+  const root = mkdtempSync(join(tmpdir(), 'vault-'));
+  const src = join(root, 'src');
+  mkdirSync(join(src, 'img'), { recursive: true });
+  for (const e of entries) writeFileSync(join(src, 'img', e.file), Buffer.from(`photo-of-${e.id}`));
+  writeFileSync(join(src, 'entries.json'), JSON.stringify({ entries }));
+  return { root, src, out: join(root, 'out'), ids: join(root, 'ids.json') };
+}
+const e = (id, o = {}) => ({ id, file: `${id}.jpg`, added: '2026-12-01', kind: 'look', title: `題名-${id}`, items: [], genres: ['mode'], suit: '○', fit: '', weather: { sun: '◎', rain: '△', snow: '○' }, source: { name: 's', url: 'https://x' }, origin: 'insta', ...o });
+const allFiles = (dir) => readdirSync(dir, { recursive: true }).map((f) => join(dir, f)).filter((f) => f.endsWith('.enc'));
+
+test('writes only encrypted files', async () => {
+  const p = setup([e('a'), e('b')]);
+  await buildVault({ srcDir: p.src, outDir: p.out, keyB64: newKeyB64(), idsPath: p.ids, now: '2026-12-01T00:00:00Z' });
+  const files = allFiles(p.out);
+  assert.equal(files.length, 3);
+  for (const f of files) {
+    const txt = readFileSync(f).toString('utf8');
+    assert.throws(() => JSON.parse(txt));
+    assert.ok(!txt.includes('題名-a') && !txt.includes('photo-of-a'));
+  }
+});
+
+test('index decrypts and validates', async () => {
+  const p = setup([e('a', { file: 'a.webp' })]);
+  const k = newKeyB64();
+  await buildVault({ srcDir: p.src, outDir: p.out, keyB64: k, idsPath: p.ids, now: '2026-12-01T00:00:00Z' });
+  const key = await importKey(k);
+  const idx = validateIndex(await decryptJson(key, readFileSync(join(p.out, 'index.enc'))));
+  assert.equal(idx.entries[0].title, '題名-a');
+  assert.equal(idx.entries[0].mime, 'image/webp');
+  assert.equal(idx.entries[0].file, undefined);
+  const img = await decryptBytes(key, readFileSync(join(p.out, 'img', `${idx.entries[0].img}.enc`)));
+  assert.equal(Buffer.from(img).toString(), 'photo-of-a');
+});
+
+test('ids stay the same on rebuild', async () => {
+  const p = setup([e('a')]);
+  const k = newKeyB64();
+  await buildVault({ srcDir: p.src, outDir: p.out, keyB64: k, idsPath: p.ids, now: 't1' });
+  const first = JSON.parse(readFileSync(p.ids, 'utf8')).a;
+  await buildVault({ srcDir: p.src, outDir: p.out, keyB64: k, idsPath: p.ids, now: 't2' });
+  assert.equal(JSON.parse(readFileSync(p.ids, 'utf8')).a, first);
+  assert.match(first, /^[0-9a-f]{32}$/);
+});
+
+test('removed entries delete their .enc', async () => {
+  const p = setup([e('a'), e('b')]);
+  const k = newKeyB64();
+  await buildVault({ srcDir: p.src, outDir: p.out, keyB64: k, idsPath: p.ids, now: 't1' });
+  const bId = JSON.parse(readFileSync(p.ids, 'utf8')).b;
+  writeFileSync(join(p.src, 'entries.json'), JSON.stringify({ entries: [e('a')] }));
+  await buildVault({ srcDir: p.src, outDir: p.out, keyB64: k, idsPath: p.ids, now: 't2' });
+  assert.equal(existsSync(join(p.out, 'img', `${bId}.enc`)), false);
+  assert.equal(allFiles(p.out).length, 2);
+});
+
+test('version goes up by one', async () => {
+  const p = setup([e('a')]);
+  const k = newKeyB64();
+  assert.equal((await buildVault({ srcDir: p.src, outDir: p.out, keyB64: k, idsPath: p.ids, now: 't1' })).version, 1);
+  assert.equal((await buildVault({ srcDir: p.src, outDir: p.out, keyB64: k, idsPath: p.ids, now: 't2' })).version, 2);
+});
+
+test('a missing photo file stops the build with its name', async () => {
+  const p = setup([e('a')]);
+  writeFileSync(join(p.src, 'entries.json'), JSON.stringify({ entries: [e('a'), e('zz')] }));
+  await assert.rejects(buildVault({ srcDir: p.src, outDir: p.out, keyB64: newKeyB64(), idsPath: p.ids, now: 't' }), /zz\.jpg/);
+});
+
+test('unchanged photos are not rewritten, a new key rewrites them', async () => {
+  const p = setup([e('a')]);
+  const k = newKeyB64();
+  await buildVault({ srcDir: p.src, outDir: p.out, keyB64: k, idsPath: p.ids, now: 't1' });
+  const id = JSON.parse(readFileSync(p.ids, 'utf8')).a;
+  const f = join(p.out, 'img', `${id}.enc`);
+  const before = readFileSync(f);
+  await buildVault({ srcDir: p.src, outDir: p.out, keyB64: k, idsPath: p.ids, now: 't2' });
+  assert.deepEqual(readFileSync(f), before);
+  const k2 = newKeyB64();
+  await buildVault({ srcDir: p.src, outDir: p.out, keyB64: k2, idsPath: p.ids, now: 't3' });
+  const after = readFileSync(f);
+  assert.notDeepEqual(after, before);
+  assert.equal(Buffer.from(await decryptBytes(await importKey(k2), after)).toString(), 'photo-of-a');
+});

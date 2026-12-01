@@ -123,7 +123,11 @@ async function boot() {
   await takeVaultKey();
   await Promise.all([loadData(), loadPersonal(), loadVault()]);
   store.persist();
-  window.addEventListener('hashchange', route);
+  // The setup link can also arrive while the app is already open (only the address changes).
+  window.addEventListener('hashchange', async () => {
+    if (isVaultHash(location.hash)) { await takeVaultKey(); await loadVault(); }
+    route();
+  });
   route();
 }
 

@@ -153,3 +153,4 @@ label.field { display: grid; gap: 4px; font-size: 0.85rem; margin: 10px 0; }
 .vs-wx { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; }
 .vs-wx dt { color: var(--muted); }
 .vs-wx dd { margin: 0; }
+.vs-head .btn { flex: none; white-space: nowrap; }
