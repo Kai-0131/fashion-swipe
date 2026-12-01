@@ -3,7 +3,7 @@
 import { state, scoringSwipes, genreName, save } from '../app.js';
 import { genreScores } from '../learn.js';
 import { faceBadge } from '../colors.js';
-import { toMembers, buildGenreIndex, membersOf } from '../genre-index.js';
+import { toMembers, buildGenreIndex, membersOf, sideOf, ratingsOf } from '../genre-index.js';
 import { changeRecord } from './detail.js';
 import { openVaultSheet } from './vault-sheet.js';
 
@@ -65,23 +65,71 @@ function bars(view) {
   view.append(box);
 }
 
-function renderIndex(view) {
-  notices(view);
-  bars(view);
-  view.append(el('h2', null, '系統'));
-  const rows = buildGenreIndex(members(), { covers: state.genreCovers, genreOrder: state.genres.genres.map((g) => g.id) });
-  if (rows.length === 0) { view.append(el('p', 'muted', 'まだ何もありません。')); return; }
-  const list = el('div', 'glist');
-  for (const r of rows) {
-    const a = el('a', 'grow');
-    a.href = `#library/${encodeURIComponent(r.genre)}`;
-    const ph = el('div', 'gph');
-    const src = imageOf(r.cover);
-    if (src) { const img = el('img'); img.src = src; img.alt = ''; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer'; ph.append(img); }
-    a.append(ph, el('span', 'gname', labelOf(r.genre)), el('span', 'gn', String(r.count)));
-    list.append(a);
+const SIDES = [['look', 'コーデ'], ['item', '服']];
+const stars = (n) => '★'.repeat(n) + '☆'.repeat(5 - n);
+const sideMembers = () => members().filter((m) => sideOf(m) === state.librarySide);
+
+function sideSwitch(view, rerender) {
+  const seg = el('div', 'seg side');
+  for (const [v, label] of SIDES) {
+    const b = el('button', 'chip', label);
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String(state.librarySide === v));
+    b.addEventListener('click', async () => { state.librarySide = v; await save('librarySide'); rerender(); });
+    seg.append(b);
   }
-  view.append(list);
+  view.append(seg);
+}
+
+function inboxRow(view) {
+  const ib = state.vault.index?.inbox;
+  if (!ib) return;
+  const d = el('details', 'inbox');
+  const when = ib.processedAt ? new Date(ib.processedAt).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—';
+  const failed = ib.failed ?? [];
+  d.append(el('summary', null, `受け取り箱: ${when} に処理 ・ 待ち ${ib.pending ?? 0} ・ うまくいかなかった ${failed.length} ・ 決めポーズ待ち ${ib.needsPose ?? 0}`));
+  if (failed.length) { const ul = el('ul', 'muted'); for (const x of failed) ul.append(el('li', null, `${x.name}: ${x.reason}`)); d.append(ul); }
+  else d.append(el('p', 'muted', 'うまくいかなかった物はありません。'));
+  view.append(d);
+}
+
+function card(r, rating) {
+  const a = el('a', 'gcard');
+  a.href = `#library/${encodeURIComponent(r.genre)}`;
+  const ph = el('div', 'gc-ph');
+  const src = imageOf(r.cover);
+  if (src) { const img = el('img'); img.src = src; img.alt = ''; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer'; ph.append(img); }
+  const body = el('div', 'gc-body');
+  const name = el('span', 'gc-name');
+  name.append(el('span', 'gc-t', labelOf(r.genre)), el('span', 'gc-n', String(r.count)));
+  body.append(name);
+  body.append(el('span', 'gc-star', rating?.suit ? `似合う ${stars(rating.suit)}` : '似合う 判定中'));
+  body.append(el('span', 'gc-star', `好き ${stars(rating?.like ?? 1)}`));
+  a.append(ph, body);
+  return a;
+}
+
+function renderIndex(view) {
+  const rerender = () => { view.replaceChildren(); renderIndex(view); };
+  notices(view);
+  sideSwitch(view, rerender);
+  inboxRow(view);
+  const list = sideMembers();
+  const rows = buildGenreIndex(list, { covers: state.genreCovers, genreOrder: state.genres.genres.map((g) => g.id) });
+  if (rows.length === 0) {
+    view.append(el('p', 'muted', state.librarySide === 'look' ? 'まだありません。コーデは「服に送る」やメモの写真で増えます。' : 'まだありません。服はスワイプの「好き」「お気に入り」で増えます。'));
+  } else {
+    const ratings = ratingsOf(list);
+    const grid = el('div', 'gcards');
+    for (const r of rows) grid.append(card(r, ratings[r.genre]));
+    view.append(grid);
+    // Three rows of cards fill one screen below whatever sits above the grid.
+    requestAnimationFrame(() => {
+      const top = grid.getBoundingClientRect().top + window.scrollY;
+      grid.style.gridAutoRows = `max(150px, calc((100dvh - ${Math.round(top)}px - var(--tabs-h) - env(safe-area-inset-bottom) - 20px) / 3))`;
+    });
+  }
+  bars(view);
 }
 
 async function copyWord(word, btn) {
@@ -104,11 +152,24 @@ function searchWords(view, genre) {
   view.append(d);
 }
 
+function genreNotes(view, genre) {
+  const n = state.vault.index?.genreNotes?.[genre];
+  if (!n) return;
+  const box = el('div', 'gnotes');
+  const list = (label, arr) => { if (!arr?.length) return; const ul = el('ul'); for (const x of arr) ul.append(el('li', null, x)); const d = el('div'); d.append(el('p', 'vs-lbl', label), ul); box.append(d); };
+  list('注意点', n.cautions);
+  list('土台の服', n.base);
+  list('切り替えの1〜2点', n.switch);
+  if (n.weather) list('バンクーバーの冬で', [['sun', '晴れ'], ['rain', '雨'], ['snow', '雪']].filter(([k]) => n.weather[k]).map(([k, l]) => `${l}: ${n.weather[k]}`));
+  view.append(box);
+}
+
 function renderGenre(view, genre) {
   if (page.genre !== genre) Object.assign(page, { source: null, pickCover: false, removeMode: false, genre });
   const rerender = () => { view.replaceChildren(); renderGenre(view, genre); };
   const back = el('a', 'back', '← 系統の一覧'); back.href = '#library';
-  view.append(back, el('h2', null, labelOf(genre)));
+  view.append(back, el('h2', null, `${labelOf(genre)}（${state.librarySide === 'look' ? 'コーデ' : '服'}）`));
+  genreNotes(view, genre);
   searchWords(view, genre);
 
   const tools = el('div', 'seg');
@@ -123,7 +184,7 @@ function renderGenre(view, genre) {
   if (page.pickCover) view.append(el('p', 'notice info', '代表にしたい写真をタップしてください。'));
   if (page.removeMode) view.append(el('p', 'notice warn', 'スワイプで付けた物だけ外せます。外した物は「普通」になり、もう出てきません。'));
 
-  const all = membersOf(members(), genre);
+  const all = membersOf(sideMembers(), genre);
   const seg = el('div', 'seg');
   for (const [v, label] of SOURCES) {
     const n = v ? all.filter((m) => m.source === v).length : all.length;
@@ -165,7 +226,7 @@ function renderGenre(view, genre) {
         else if (m.swipe?.snapshot?.url) window.open(m.swipe.snapshot.url, '_blank', 'noopener');
         return;
       }
-      openVaultSheet(m, src);
+      openVaultSheet(m, src, rerender);
     });
     grid.append(b);
   }

@@ -16,7 +16,7 @@ export const state = {
   items: [], itemsById: new Map(), looks: [], status: null,
   genres: { genres: [] }, pairs: {}, shops: [], people: [],
   settings: null, swipes: {}, closet: [], myPhotos: [], genreFixes: {}, lastBackupAt: null,
-  vault: { status: 'loading', index: null, images: new Map() }, genreCovers: {}, vaultNotice: null,
+  vault: { status: 'loading', index: null, images: new Map() }, genreCovers: {}, vaultNotice: null, librarySide: 'look',
   loadError: null,
   prefsVersion: 0, // bump when settings / genre fixes change so the swipe stack is rebuilt
 };
@@ -69,6 +69,7 @@ async function loadPersonal() {
   state.genreFixes = await get('genreFixes', {});
   state.lastBackupAt = await get('lastBackupAt', null);
   state.genreCovers = await get('genreCovers', {});
+  state.librarySide = await get('librarySide', 'look');
   // Ask the browser to keep this site's data (Safari can clear sites not opened for a while).
   try { await navigator.storage?.persist?.(); } catch { /* not supported */ }
 }

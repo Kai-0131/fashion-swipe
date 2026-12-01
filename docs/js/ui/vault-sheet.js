@@ -1,5 +1,6 @@
 // Detail sheet for one collected outfit or item from the private box (or a collected photo).
 import { genreName } from '../app.js';
+import { openGenreFix } from './genre-fix.js';
 
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const WEATHER = [['sun', '冬の晴れ'], ['rain', '雨'], ['snow', '雪・氷点下']];
@@ -10,8 +11,9 @@ function section(label, node) {
   return d;
 }
 
-export function openVaultSheet(member, url) {
+export function openVaultSheet(member, url, onChanged = () => {}) {
   const e = member.entry ?? {};
+  let shut = () => {};
   const sheet = el('div', 'sheet');
   const box = el('div', 'vs');
   box.setAttribute('role', 'dialog');
@@ -29,6 +31,12 @@ export function openVaultSheet(member, url) {
   if (e.items?.length) { const ul = el('ul', 'vs-items'); for (const x of e.items) ul.append(el('li', null, x)); box.append(section(e.kind === 'item' ? '中身' : '着ている物', ul)); }
   const tags = el('div', 'chips');
   for (const g of member.genres) tags.append(el('span', 'tag', genreName(g)));
+  if (member.entry) {
+    const fix = el('button', 'fix', '系統を直す');
+    fix.type = 'button';
+    fix.addEventListener('click', () => { shut(); openGenreFix({ id: `box:${member.id}`, genres: member.genres }, onChanged); });
+    tags.append(fix);
+  }
   box.append(section('系統', tags));
   if (member.suit || e.fit) box.append(section('似合うか', el('p', null, [member.suit, e.fit].filter(Boolean).join(' '))));
   if (e.weather) {
@@ -49,7 +57,7 @@ export function openVaultSheet(member, url) {
     box.append(section('出どころ', p));
   } else if (member.source === 'memo') box.append(section('出どころ', el('p', null, 'iPhone のメモ「ファッション」')));
 
-  const shut = () => { sheet.remove(); document.removeEventListener('keydown', onKey); };
+  shut = () => { sheet.remove(); document.removeEventListener('keydown', onKey); };
   const onKey = (ev) => { if (ev.key === 'Escape') shut(); };
   close.addEventListener('click', shut);
   sheet.addEventListener('click', (ev) => { if (ev.target === sheet) shut(); });
