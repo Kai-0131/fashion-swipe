@@ -172,9 +172,10 @@ async function main() {
       const byItem = Object.fromEntries((result.items ?? []).map((x) => [x.item, x]));
       const day = new Date().toISOString().slice(0, 10).replace(/-/g, '');
       for (const it of items) {
-        if (outcome === 'login') { fail(it.work, 'パソコンの Claude のログインが必要 (待機中)', false); continue; }
-        if (outcome === 'limit') { fail(it.work, 'Claude の使える量が尽きた (回復したら次の回に処理)', false); continue; }
         const res = byItem[it.work];
+        // A written result wins over words in the AI's reply.
+        if (!res && outcome === 'login') { fail(it.work, 'パソコンの Claude のログインが必要 (待機中)', false); continue; }
+        if (!res && outcome === 'limit') { fail(it.work, 'Claude の使える量が尽きた (回復したら次の回に処理)', false); continue; }
         const good = (res?.entries ?? []).filter((e) => validEntry(e, genreIds) && it.pictures.includes(e.file));
         if (!res?.ok || !good.length) { fail(it.work, res?.reason ?? '振り分けの結果が無いか形が違う'); continue; }
         for (const e of good) {
