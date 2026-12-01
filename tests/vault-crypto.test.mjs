@@ -40,8 +40,8 @@ test('importKey rejects a 42-char key with 鍵の形が違います', async () =
 
 test('ciphertext does not contain the plaintext', async () => {
   const key = await importKey(newKeyB64());
-  const ct = await encryptJson(key, { fit: 'ブルーベース寄りに合う' });
+  const ct = await encryptJson(key, { fit: '秘密の似合う色メモ' });
   const asText = new TextDecoder('utf-8', { fatal: false }).decode(ct);
-  assert.ok(!asText.includes('ブルーベース'));
+  assert.ok(!asText.includes('秘密の似合う色'));
   assert.throws(() => JSON.parse(asText));
 });
