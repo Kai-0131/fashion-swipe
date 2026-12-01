@@ -11,7 +11,8 @@ export function validateIndex(obj) {
   for (const e of obj.entries) {
     if (!e || typeof e.id !== 'string' || typeof e.img !== 'string' || !Array.isArray(e.genres)) throw new Error(BAD);
   }
-  return { version: obj.version, updatedAt: obj.updatedAt ?? null, entries: obj.entries };
+  const plain = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : null);
+  return { version: obj.version, updatedAt: obj.updatedAt ?? null, entries: obj.entries, genreNotes: plain(obj.genreNotes), inbox: plain(obj.inbox) };
 }
 
 export const isVaultHash = (hash) => typeof hash === 'string' && hash.startsWith('#vault/');

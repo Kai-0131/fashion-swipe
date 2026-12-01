@@ -117,3 +117,17 @@ test('first sync fetches photos a few at a time', async () => {
   assert.equal(r.images.size, 20);
   assert.ok(peak > 1 && peak <= 6, `peak ${peak}`);
 });
+
+test('validateIndex keeps genreNotes and inbox', () => {
+  const notes = { mode: { cautions: ['a'], base: [], switch: [], weather: { sun: 's', rain: 'r', snow: 'n' } } };
+  const inbox = { processedAt: '2026-12-01T00:00:00Z', pending: 0, failed: [], needsPose: 0 };
+  const r = validateIndex({ ...index(1, [entry()]), genreNotes: notes, inbox });
+  assert.deepEqual(r.genreNotes, notes);
+  assert.deepEqual(r.inbox, inbox);
+});
+
+test('validateIndex drops a non-object genreNotes', () => {
+  const r = validateIndex({ ...index(1, [entry()]), genreNotes: 'x', inbox: [] });
+  assert.equal(r.genreNotes, null);
+  assert.equal(r.inbox, null);
+});

@@ -105,3 +105,16 @@ test('a replaced photo gets a new image id', async () => {
   assert.equal(existsSync(join(p.out, 'img', `${first}.enc`)), false);
   assert.equal(Buffer.from(await decryptBytes(await importKey(k), readFileSync(join(p.out, 'img', `${second}.enc`)))).toString(), 'a better photo');
 });
+
+test('buildVault puts notes and inbox status into the index', async () => {
+  const p = setup([e('a')]);
+  const notes = { mode: { cautions: ['c'], base: ['b'], switch: ['s'], weather: { sun: '1', rain: '2', snow: '3' } } };
+  writeFileSync(join(p.src, 'notes.json'), JSON.stringify(notes));
+  const statusPath = join(p.root, 'status.json');
+  writeFileSync(statusPath, JSON.stringify({ processedAt: 't', pending: 1, failed: [{ name: 'x.html', reason: 'r', tries: 1 }], needsPose: 0 }));
+  const k = newKeyB64();
+  await buildVault({ srcDir: p.src, outDir: p.out, keyB64: k, idsPath: p.ids, statusPath, now: 't' });
+  const idx = await decryptJson(await importKey(k), readFileSync(join(p.out, 'index.enc')));
+  assert.deepEqual(idx.genreNotes, notes);
+  assert.equal(idx.inbox.pending, 1);
+});

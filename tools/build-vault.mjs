@@ -10,7 +10,9 @@ import { newKeyB64, importKey, encryptBytes, encryptJson } from '../docs/js/vaul
 const MIME = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.png': 'image/png' };
 const keyHash = (k) => createHash('sha256').update(k).digest('hex').slice(0, 16);
 
-export async function buildVault({ srcDir, outDir, keyB64, idsPath, now = new Date().toISOString() }) {
+const readJsonIf = (p) => (p && existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : null);
+
+export async function buildVault({ srcDir, outDir, keyB64, idsPath, statusPath = null, now = new Date().toISOString() }) {
   const { entries } = JSON.parse(readFileSync(join(srcDir, 'entries.json'), 'utf8'));
   for (const e of entries) if (!existsSync(join(srcDir, 'img', e.file))) throw new Error(`写真がありません: ${e.file}`);
   const ids = existsSync(idsPath) ? JSON.parse(readFileSync(idsPath, 'utf8')) : {};
@@ -33,7 +35,7 @@ export async function buildVault({ srcDir, outDir, keyB64, idsPath, now = new Da
     out.push({ ...rest, img, mime: MIME[extname(file).toLowerCase()] ?? 'image/jpeg' });
   }
   for (const f of readdirSync(join(outDir, 'img'))) if (!keep.has(f)) rmSync(join(outDir, 'img', f));
-  writeFileSync(join(outDir, 'index.enc'), await encryptJson(key, { version, updatedAt: now, entries: out }));
+  writeFileSync(join(outDir, 'index.enc'), await encryptJson(key, { version, updatedAt: now, entries: out, genreNotes: readJsonIf(join(srcDir, 'notes.json')), inbox: readJsonIf(statusPath) }));
   writeFileSync(idsPath, JSON.stringify({ ...ids, __version: version, __keyHash: keyHash(keyB64), __sha: shas }, null, 1));
   return { version, count: out.length };
 }
@@ -42,6 +44,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const keyPath = 'private/vault.key';
   let keyB64 = existsSync(keyPath) ? readFileSync(keyPath, 'utf8').trim() : null;
   if (!keyB64 || process.argv.includes('--new-key')) { keyB64 = newKeyB64(); writeFileSync(keyPath, keyB64); console.log('新しい鍵を作りました (private/vault.key)。設定用リンクを送り直してください。'); }
-  const r = await buildVault({ srcDir: 'private/vault', outDir: 'docs/data/vault', keyB64, idsPath: 'private/vault/ids.json' });
+  const r = await buildVault({ srcDir: 'private/vault', outDir: 'docs/data/vault', keyB64, idsPath: 'private/vault/ids.json', statusPath: 'private/inbox/status.json' });
   console.log(`箱を作りました: 版 ${r.version}、${r.count} 件`);
 }
