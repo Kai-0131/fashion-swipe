@@ -90,3 +90,9 @@ test('originalName strips only the work prefix', async () => {
   assert.equal(originalName('2026-12-01T09-34-03-142Z-1-0-IMG-2026-12-01.jpg'), 'IMG-2026-12-01.jpg');
   assert.equal(originalName('Instagram.html'), 'Instagram.html');
 });
+
+test('running out of usage waits like a sign-out', async () => {
+  const { runOutcome } = await import('../tools/inbox-watch.mjs');
+  assert.equal(runOutcome(1, "You're out of usage credits. Switch to another model"), 'limit');
+  assert.equal(runOutcome(1, 'Claude usage limit reached'), 'limit');
+});

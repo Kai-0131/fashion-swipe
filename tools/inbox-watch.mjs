@@ -72,6 +72,7 @@ export function boxHash(contentText, status) {
 
 export function runOutcome(code, output) {
   if (/Not logged in|Please run \/login/i.test(output ?? '')) return 'login';
+  if (/out of usage|usage limit/i.test(output ?? '')) return 'limit';
   return code === 0 ? 'ok' : 'error';
 }
 
@@ -162,7 +163,7 @@ async function main() {
     if (items.length) {
       writeJson(join(stage, 'items.json'), items.map(({ work, pictures, looks }) => ({ item: work, pictures, looks: looks ?? 1 })));
       const prompt = `${readFileSync(join(root, 'prompt.md'), 'utf8')}\n\n系統の id: ${genreIds.join(' / ')}\n`;
-      const r = runShell(cfg.claude, ['-p', '--no-chrome', '--setting-sources', 'project', '--permission-mode', 'acceptEdits',
+      const r = runShell(cfg.claude, ['-p', '--model', cfg.model ?? 'sonnet', '--no-chrome', '--setting-sources', 'project', '--permission-mode', 'acceptEdits',
         '--allowedTools', '"Read Write"', '--disallowedTools', '"Bash Edit WebFetch WebSearch NotebookEdit Task mcp__claude-in-chrome"', '--output-format', 'text'],
       { input: prompt, cwd: stage, timeout: 30 * 60 * 1000 });
       writeFileSync(join(dirs.logs, `${stamp}.log`), `exit ${r.status}\n${r.stdout ?? ''}\n${r.stderr ?? ''}`);
@@ -172,6 +173,7 @@ async function main() {
       const day = new Date().toISOString().slice(0, 10).replace(/-/g, '');
       for (const it of items) {
         if (outcome === 'login') { fail(it.work, 'パソコンの Claude のログインが必要 (待機中)', false); continue; }
+        if (outcome === 'limit') { fail(it.work, 'Claude の使える量が尽きた (回復したら次の回に処理)', false); continue; }
         const res = byItem[it.work];
         const good = (res?.entries ?? []).filter((e) => validEntry(e, genreIds) && it.pictures.includes(e.file));
         if (!res?.ok || !good.length) { fail(it.work, res?.reason ?? '振り分けの結果が無いか形が違う'); continue; }
