@@ -36,6 +36,16 @@ export function ogImage(html) {
 }
 const ogTitle = (html) => (/<meta\s+property="og:title"\s+content="([^"]+)"/i.exec(html ?? '')?.[1] ?? '').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&#x[0-9a-f]+;/gi, '').trim();
 
+// "Name on Instagram: \"caption #tags\"" → Name「first words of the caption」 (hashtags and line breaks dropped).
+export function sourceLabel(title) {
+  const m = /^(.*?) on Instagram:\s*"([\s\S]*)$/.exec(title ?? '');
+  if (!m) return (title ?? '').trim() || 'Instagram';
+  let cap = m[2].replace(/"\s*$/, '').split('\n').map((l) => l.replace(/#\S+/g, '').replace(/\s+/g, ' ').trim()).find(Boolean) ?? '';
+  if (cap.length > 34) { const cut = cap.slice(0, 35).lastIndexOf(' '); cap = `${cap.slice(0, cut > 0 ? cut : 34)}…`; }
+  return cap ? `${m[1].trim()}「${cap}」` : m[1].trim();
+}
+export const numbered = (name, i, n) => (n > 1 ? `${name} ${i + 1}/${n}` : name);
+
 export function alreadyHave(url, entries) {
   const id = postId(url)?.[2];
   return entries.some((e) => (id ? postId(e.source?.url)?.[2] === id : e.source?.url === url));
@@ -75,14 +85,17 @@ export function boxHash(contentText, status) {
 
 export function runOutcome(code, output) {
   if (/Not logged in|Please run \/login/i.test(output ?? '')) return 'login';
-  if (/out of usage|usage limit/i.test(output ?? '')) return 'limit';
+  if (/out of usage|usage limit|credit balance is too low/i.test(output ?? '')) return 'limit';
   return code === 0 ? 'ok' : 'error';
 }
+
+// The sorting AI must use the free claude.ai sign-in: a paid API key in the environment would win over it.
+export const claudeEnv = (env) => Object.fromEntries(Object.entries(env).filter(([k]) => k !== 'ANTHROPIC_API_KEY' && k !== 'ANTHROPIC_AUTH_TOKEN'));
 
 const readJson = (p, d) => { try { return JSON.parse(readFileSync(p, 'utf8')); } catch { return d; } };
 const writeJson = (p, v) => writeFileSync(p, JSON.stringify(v, null, 1));
 const run = (cmd, args, opts = {}) => spawnSync(cmd, args, { encoding: 'utf8', ...opts });
-const runShell = (cmd, args, opts = {}) => run(cmd, args, { shell: process.platform === 'win32', ...opts }); // .cmd launchers; fixed args only
+const runShell = (cmd, args, opts = {}) => run(cmd, args, { shell: process.platform === 'win32', ...opts }); // .cmd launchers (npm, claude) only; git is a real program and must not go through a shell
 
 async function main() {
   const root = 'private/inbox';
@@ -144,7 +157,7 @@ async function main() {
           if (!res.ok) { fail(w, `表紙が取れない (${res.status})`); continue; }
           const pic = `${w}.cover.jpg`;
           writeFileSync(join(stage, pic), Buffer.from(await res.arrayBuffer()));
-          const sourceName = ogTitle(text) || 'Instagram';
+          const sourceName = sourceLabel(ogTitle(text));
           if (/\/reel\//.test(url)) {
             // Still moments from the reel itself (signed-out throwaway browser, fixed code). If that fails, the cover waits for a pose.
             const r = run(process.execPath, ['tools/reel-frames.mjs', url, stage, w], { timeout: 6 * 60 * 1000, maxBuffer: 1 << 24, env: { ...process.env, ...(cfg.edge ? { EDGE: cfg.edge } : {}) } });
@@ -177,7 +190,7 @@ async function main() {
       const prompt = `${readFileSync(join(root, 'prompt.md'), 'utf8')}\n\n系統の id: ${genreIds.join(' / ')}\n`;
       const r = runShell(cfg.claude, ['-p', '--model', cfg.model ?? 'sonnet', '--no-chrome', '--setting-sources', 'project', '--permission-mode', 'acceptEdits',
         '--allowedTools', '"Read Write"', '--disallowedTools', '"Bash Edit WebFetch WebSearch NotebookEdit Task mcp__claude-in-chrome"', '--output-format', 'text'],
-      { input: prompt, cwd: stage, timeout: 30 * 60 * 1000 });
+      { input: prompt, cwd: stage, timeout: 30 * 60 * 1000, env: claudeEnv(process.env) });
       writeFileSync(join(dirs.logs, `${stamp}.log`), `exit ${r.status}\n${r.stdout ?? ''}\n${r.stderr ?? ''}`);
       outcome = runOutcome(r.status, `${r.stdout ?? ''}${r.stderr ?? ''}`);
       const result = readJson(join(stage, 'result.json'), { items: [] });
@@ -190,13 +203,13 @@ async function main() {
         if (!res && outcome === 'limit') { fail(it.work, 'Claude の使える量が尽きた (回復したら次の回に処理)', false); continue; }
         const good = (res?.entries ?? []).filter((e) => validEntry(e, genreIds) && pickable(it).includes(e.file));
         if (!res?.ok || !good.length) { fail(it.work, res?.reason ?? '振り分けの結果が無いか形が違う'); continue; }
-        for (const e of good) {
+        for (const [k, e] of good.entries()) {
           const id = `${day}-inbox-${createHash('sha1').update(it.work + e.file).digest('hex').slice(0, 8)}`;
           const file = `${id}.jpg`;
           if (extname(e.file).toLowerCase() === '.png') run(cfg.ffmpeg, ['-v', 'error', '-y', '-i', join(stage, e.file), join('private/vault/img', file)]);
           else copyFileSync(join(stage, e.file), join('private/vault/img', file));
           const entry = { id, file, added: new Date().toISOString().slice(0, 10), kind: e.kind, title: e.title, items: e.items, genres: e.genres,
-            suit: e.suit ?? null, fit: e.fit ?? '', weather: e.weather ?? null, source: { name: it.sourceName, url: it.url }, origin: 'insta' };
+            suit: e.suit ?? null, fit: e.fit ?? '', weather: e.weather ?? null, source: { name: numbered(it.sourceName, k, good.length), url: it.url }, origin: 'insta' };
           if (e.kind === 'item') entry.itemKind = e.itemKind;
           if (it.needsPose) entry.needsPose = true;
           vault.entries.push(entry);
@@ -222,20 +235,20 @@ async function main() {
     if (hash === status.lastHash && !status.unpublished) return;
     status.unpublished = true;
     const stop = (why) => log.push(`公開しなかった: ${why}`);
-    const branch = runShell('git', ['rev-parse', '--abbrev-ref', 'HEAD']).stdout.trim();
+    const branch = run('git', ['rev-parse', '--abbrev-ref', 'HEAD']).stdout.trim();
     if (branch !== 'main') return stop(`main 以外 (${branch}) にいる。main に戻ると次の回に公開する`);
-    const stray = runShell('git', ['status', '--porcelain']).stdout.split('\n').filter(Boolean).map((l) => l.slice(3)).filter((p) => !p.startsWith('docs/data/vault/') && !p.startsWith('private/'));
+    const stray = run('git', ['status', '--porcelain']).stdout.split('\n').filter(Boolean).map((l) => l.slice(3)).filter((p) => !p.startsWith('docs/data/vault/') && !p.startsWith('private/'));
     if (stray.length) return stop(`箱以外の変更がある: ${stray.join(', ')}`);
-    runShell('git', ['fetch', '-q', 'origin', 'main']);
-    const ahead = runShell('git', ['rev-list', '--count', 'origin/main..main']).stdout.trim();
-    const behind = runShell('git', ['rev-list', '--count', 'main..origin/main']).stdout.trim();
+    run('git', ['fetch', '-q', 'origin', 'main']);
+    const ahead = run('git', ['rev-list', '--count', 'origin/main..main']).stdout.trim();
+    const behind = run('git', ['rev-list', '--count', 'main..origin/main']).stdout.trim();
     if (ahead !== '0' || behind !== '0') return stop(`手元の main とネットの main がずれている (先 ${ahead} / 後 ${behind})`);
     const b = run(process.execPath, ['tools/build-vault.mjs']);
     const t = runShell('npm', ['test']);
     if (b.status !== 0 || t.status !== 0) { writeJson(join(root, 'status.json'), status); return stop(`作り直しかテストが失敗\n${b.stderr}\n${(t.stdout ?? '').slice(-1500)}`); }
-    runShell('git', ['add', 'docs/data/vault']);
-    const c = runShell('git', ['commit', '-q', '-m', `data: inbox ${stamp}`]);
-    const p = c.status === 0 ? runShell('git', ['push', '-q', 'origin', 'main']) : c;
+    run('git', ['add', 'docs/data/vault']);
+    const c = run('git', ['commit', '-q', '-m', `data: inbox ${stamp}`]);
+    const p = c.status === 0 ? run('git', ['push', '-q', 'origin', 'main']) : c;
     if (p.status !== 0) return stop(`push が失敗: ${p.stderr}`);
     Object.assign(status, { unpublished: false, lastHash: hash });
     log.push('公開した');

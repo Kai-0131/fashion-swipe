@@ -103,3 +103,35 @@ test('the numbered sheet can never be saved as an outfit photo', async () => {
   assert.deepEqual(pickable(it), ['w.f01.jpg', 'w.f02.jpg']);
   assert.deepEqual(pickable({ pictures: ['a.jpg'] }), ['a.jpg']);
 });
+
+test('the sorting AI runs on the free sign-in, never on a paid API key left in Windows', async () => {
+  const { claudeEnv } = await import('../tools/inbox-watch.mjs');
+  const env = claudeEnv({ PATH: 'p', ANTHROPIC_API_KEY: 'sk-x', ANTHROPIC_AUTH_TOKEN: 't', USERPROFILE: 'u' });
+  assert.deepEqual(env, { PATH: 'p', USERPROFILE: 'u' });
+});
+
+test('an empty paid balance waits instead of using up tries', async () => {
+  const { runOutcome } = await import('../tools/inbox-watch.mjs');
+  assert.equal(runOutcome(1, 'Credit balance is too low'), 'limit');
+});
+
+test('git is called without a shell, so the commit message is not split at spaces', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../tools/inbox-watch.mjs', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /runShell\('git'/);
+});
+
+test('the source shows as name「short caption」, without hashtags or line breaks', async () => {
+  const { sourceLabel } = await import('../tools/inbox-watch.mjs');
+  assert.equal(sourceLabel('Tomas Grunwaldt on Instagram: "Color combo para tus outfits Pt.3 Seguime para ms inspo \n\n#streetwear #colorcombo"'), 'Tomas Grunwaldt「Color combo para tus outfits Pt.3…」');
+  assert.equal(sourceLabel('Faizan Dhankwala on Instagram: "Outfits of The Week Part 12! #fashion #viral"'), 'Faizan Dhankwala「Outfits of The Week Part 12!」');
+  assert.equal(sourceLabel('Someone on Instagram: "#ootd #fit"'), 'Someone');
+  assert.equal(sourceLabel(''), 'Instagram');
+  assert.equal(sourceLabel('Plain title'), 'Plain title');
+});
+
+test('several outfits from one post are numbered 1/N … N/N', async () => {
+  const { numbered } = await import('../tools/inbox-watch.mjs');
+  assert.equal(numbered('A「x」', 0, 1), 'A「x」');
+  assert.equal(numbered('A「x」', 1, 4), 'A「x」 2/4');
+});
