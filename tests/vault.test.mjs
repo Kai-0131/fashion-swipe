@@ -149,3 +149,15 @@ test('a box without basics, or with broken ones, still opens', () => {
   assert.deepEqual(validateIndex(index(1, [entry()])).basics, []);
   assert.deepEqual(validateIndex({ ...index(1, [entry()]), basics: [{ id: 'x' }, { id: 'tee', name: 'T', imgs: ['a'] }] }).basics.map((b) => b.id), ['tee']);
 });
+
+test('storedVault gives what the phone already has, without the network', async () => {
+  const { storedVault } = await import('../docs/js/vault.js');
+  const k = newKeyB64();
+  const site = await fakeSite(k, index(1, [entry()]), { aa11: new Uint8Array([1]) });
+  const kv = fakeKv();
+  assert.deepEqual([(await storedVault(kv)).index, (await storedVault(kv)).status], [null, 'loading']);
+  await syncVault({ keyB64: k, fetchBytes: site.fetchBytes, kv, mimeOf });
+  const r = await storedVault(kv);
+  assert.equal(r.index.entries.length, 1);
+  assert.ok(r.images.get('aa11') instanceof Blob);
+});

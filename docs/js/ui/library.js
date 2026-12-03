@@ -1,31 +1,21 @@
-// Library: genre bar chart, then a genre index (cover photo, name, count). Each genre opens its own page
-// mixing the private box, collected photos and liked shop items, best-suited first.
+// Library. Looks stand in one line per genre and can be narrowed by season; single items are cards; basics are a short list.
+// Each genre opens its own page mixing the private box, collected photos and liked shop items, best-suited first.
 import { state, scoringSwipes, genreName, save } from '../app.js';
 import { genreScores } from '../learn.js';
 import { faceBadge } from '../colors.js';
 import { toMembers, buildGenreIndex, membersOf, sideOf, ratingsOf } from '../genre-index.js';
 import { changeRecord } from './detail.js';
 import { openVaultSheet } from './vault-sheet.js';
+import { SEASONS, seasonCounts, bySeason } from '../look-data.js';
+import { el, imageOf, cutOf, isFlat, person } from './look-pic.js';
+import { renderBasics, renderBasic } from './basics.js';
 
-const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const SOURCES = [[null, 'すべて'], ['memo', '集めた'], ['insta', 'インスタ'], ['swipe', 'スワイプ']];
 const SOURCE_JA = { memo: '集めた', insta: 'インスタ', swipe: 'スワイプ' };
 const WEATHER = [['sun', '冬の晴れ'], ['rain', '雨'], ['snow', '雪']];
 const page = { source: null, pickCover: false, removeMode: false, genre: null };
-
-const blobUrls = new WeakMap();
-function urlOf(x) {
-  if (!x) return null;
-  if (typeof x === 'string') return x;
-  if (!blobUrls.has(x)) blobUrls.set(x, URL.createObjectURL(x));
-  return blobUrls.get(x);
-}
-
-function imageOf(m) {
-  if (m.source === 'swipe') return m.swipe?.snapshot?.image ?? null;
-  if (m.entry) return urlOf(state.vault.images.get(m.entry.img));
-  return urlOf(m.photo);
-}
+const ROW_MAX = 12;
+let season = null;
 
 function members() {
   return toMembers({
@@ -65,14 +55,16 @@ function bars(view) {
   view.append(box);
 }
 
-const SIDES = [['look', 'コーデ'], ['item', '服']];
+const SIDES = [['look', 'コーデ'], ['item', '服'], ['basic', '基本']];
 const stars = (n) => '★'.repeat(n) + '☆'.repeat(5 - n);
 const sideMembers = () => members().filter((m) => sideOf(m) === state.librarySide);
 
 function sideSwitch(view, rerender) {
-  const seg = el('div', 'seg side');
+  const seg = el('div', 'tabbar');
+  seg.setAttribute('role', 'group');
+  seg.setAttribute('aria-label', '見る物');
   for (const [v, label] of SIDES) {
-    const b = el('button', 'chip', label);
+    const b = el('button', null, label);
     b.type = 'button';
     b.setAttribute('aria-pressed', String(state.librarySide === v));
     b.addEventListener('click', async () => { state.librarySide = v; await save('librarySide'); rerender(); });
@@ -81,7 +73,7 @@ function sideSwitch(view, rerender) {
   view.append(seg);
 }
 
-function inboxRow(view) {
+function inboxRow(view, rerender) {
   const ib = state.vault.index?.inbox;
   if (!ib) return;
   const d = el('details', 'inbox');
@@ -91,6 +83,12 @@ function inboxRow(view) {
   if (ib.needsLogin) d.append(el('p', 'notice warn', 'パソコンの Claude のログインが切れています。パソコンで claude を開いて /login してください。送った物は消えずに待っています。'));
   if (failed.length) { const ul = el('ul', 'muted'); for (const x of failed) ul.append(el('li', null, `${x.name}: ${x.reason}`)); d.append(ul); }
   else d.append(el('p', 'muted', 'うまくいかなかった物はありません。'));
+  const fresh = members().filter((m) => m.source === 'insta').sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, ROW_MAX);
+  if (fresh.length) {
+    const p = el('div', 'ppl');
+    for (const m of fresh) p.append(person(m, (x) => openMember(x, rerender)));
+    d.append(el('p', 'muted', '新しく入った物'), p);
+  }
   view.append(d);
 }
 
@@ -110,25 +108,65 @@ function card(r, rating) {
   return a;
 }
 
+function openMember(m, rerender) {
+  if (m.source !== 'swipe') { openVaultSheet(m, rerender); return; }
+  if (m.kind === 'item') location.hash = `#detail/${encodeURIComponent(m.id)}`;
+  else if (m.swipe?.snapshot?.url) window.open(m.swipe.snapshot.url, '_blank', 'noopener');
+}
+
+// Redraw without losing the place on the page or in the rows.
+const inPlace = (view, draw) => () => { const y = window.scrollY; view.replaceChildren(); draw(); window.scrollTo(0, y); };
+
+// 春 夏 秋 冬. Pressing the lit one again shows everything.
+function seasonBar(view, list, rerender) {
+  const bar = el('div', 'seasons');
+  const n = seasonCounts(list);
+  bar.setAttribute('role', 'group');
+  bar.setAttribute('aria-label', '季節で絞る');
+  bar.append(el('b', null, `${bySeason(list, season).length}着`));
+  for (const [k, label] of Object.entries(SEASONS)) {
+    const b = el('button', null, label);
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String(season === k));
+    b.setAttribute('aria-label', `${label} ${n[k]}着`);
+    b.addEventListener('click', () => { season = season === k ? null : k; rerender(); });
+    bar.append(b);
+  }
+  view.append(bar);
+  if (season && n.none) view.append(el('p', 'muted', `季節の記録が無い ${n.none}着は出していません。`));
+}
+
+function lookRow(genre, list, rating, rerender) {
+  const sec = el('section', 'row-line');
+  const a = el('a', 'rl-head');
+  a.href = `#library/${encodeURIComponent(genre)}`;
+  a.append(el('h2', null, `${labelOf(genre)} ${list.length}`), el('span', 'rl-star', `似合う ${rating?.suit ? stars(rating.suit) : '判定中'} 好き ${stars(rating?.like ?? 1)}`));
+  // The chosen cover leads, then people, then flat-lays, then plain photos.
+  const order = (m) => (m.key === state.genreCovers[genre] ? 0 : !cutOf(m) ? 3 : isFlat(m) ? 2 : 1);
+  const ppl = el('div', 'ppl');
+  for (const m of [...list].sort((x, y) => order(x) - order(y)).slice(0, ROW_MAX)) ppl.append(person(m, (x) => openMember(x, rerender)));
+  if (list.length > ROW_MAX) { const all = el('a', 'all', `全部 ${list.length}`); all.href = a.href; ppl.append(all); }
+  sec.append(a, ppl);
+  return sec;
+}
+
 function renderIndex(view) {
-  const rerender = () => { view.replaceChildren(); renderIndex(view); };
+  const rerender = inPlace(view, () => renderIndex(view));
   notices(view);
   sideSwitch(view, rerender);
-  inboxRow(view);
+  if (state.librarySide === 'basic') { renderBasics(view, members(), rerender); return; }
   const list = sideMembers();
-  const rows = buildGenreIndex(list, { covers: state.genreCovers, genreOrder: state.genres.genres.map((g) => g.id) });
+  const looks = state.librarySide === 'look';
+  if (looks && list.length) seasonBar(view, list, rerender);
+  inboxRow(view, rerender);
+  const shown = looks ? bySeason(list, season) : list;
+  const rows = buildGenreIndex(shown, { covers: state.genreCovers, genreOrder: state.genres.genres.map((g) => g.id) });
   if (rows.length === 0) {
-    view.append(el('p', 'muted', state.librarySide === 'look' ? 'まだありません。コーデは「服に送る」やメモの写真で増えます。' : 'まだありません。服はスワイプの「好き」「お気に入り」で増えます。'));
+    view.append(el('p', 'muted', list.length ? 'この季節のコーデはまだありません。' : looks ? 'まだありません。コーデは「服に送る」やメモの写真で増えます。' : 'まだありません。服はスワイプの「好き」「お気に入り」で増えます。'));
   } else {
     const ratings = ratingsOf(list);
-    const grid = el('div', 'gcards');
-    for (const r of rows) grid.append(card(r, ratings[r.genre]));
-    view.append(grid);
-    // Three rows of cards fill one screen below whatever sits above the grid.
-    requestAnimationFrame(() => {
-      const top = grid.getBoundingClientRect().top + window.scrollY;
-      grid.style.gridAutoRows = `max(150px, calc((100dvh - ${Math.round(top)}px - var(--tabs-h) - env(safe-area-inset-bottom) - 20px) / 3))`;
-    });
+    if (looks) for (const r of rows) view.append(lookRow(r.genre, membersOf(shown, r.genre), ratings[r.genre], rerender));
+    else { const grid = el('div', 'gcards'); for (const r of rows) grid.append(card(r, ratings[r.genre])); view.append(grid); }
   }
   bars(view);
 }
@@ -167,7 +205,7 @@ function genreNotes(view, genre) {
 
 function renderGenre(view, genre) {
   if (page.genre !== genre) Object.assign(page, { source: null, pickCover: false, removeMode: false, genre });
-  const rerender = () => { view.replaceChildren(); renderGenre(view, genre); };
+  const rerender = inPlace(view, () => renderGenre(view, genre));
   const back = el('a', 'back', '← 系統の一覧'); back.href = '#library';
   view.append(back, el('h2', null, `${labelOf(genre)}（${state.librarySide === 'look' ? 'コーデ' : '服'}）`));
   genreNotes(view, genre);
@@ -185,7 +223,10 @@ function renderGenre(view, genre) {
   if (page.pickCover) view.append(el('p', 'notice info', '代表にしたい写真をタップしてください。'));
   if (page.removeMode) view.append(el('p', 'notice warn', 'スワイプで付けた物だけ外せます。外した物は「普通」になり、もう出てきません。'));
 
-  const all = membersOf(sideMembers(), genre);
+  const whole = membersOf(sideMembers(), genre);
+  const looks = state.librarySide === 'look';
+  if (looks && whole.length) seasonBar(view, whole, rerender);
+  const all = looks ? bySeason(whole, season) : whole;
   const seg = el('div', 'seg');
   for (const [v, label] of SOURCES) {
     const n = v ? all.filter((m) => m.source === v).length : all.length;
@@ -201,7 +242,9 @@ function renderGenre(view, genre) {
   for (const m of all.filter((x) => !page.source || x.source === page.source)) {
     const b = el('button', 'cell');
     b.type = 'button';
-    const src = imageOf(m);
+    const cut = cutOf(m);
+    const src = cut ?? imageOf(m);
+    if (cut) b.classList.add('cut');
     if (src) { const i = el('img'); i.src = src; i.alt = m.title ?? ''; i.loading = 'lazy'; i.referrerPolicy = 'no-referrer'; b.append(i); }
     else b.append(el('span', 'loading', '読み込み中'));
     if (m.suit) b.append(el('span', 'suit', m.suit));
@@ -222,12 +265,7 @@ function renderGenre(view, genre) {
         rerender();
         return;
       }
-      if (m.source === 'swipe') {
-        if (m.kind === 'item') location.hash = `#detail/${encodeURIComponent(m.id)}`;
-        else if (m.swipe?.snapshot?.url) window.open(m.swipe.snapshot.url, '_blank', 'noopener');
-        return;
-      }
-      openVaultSheet(m, src, rerender);
+      openMember(m, rerender);
     });
     grid.append(b);
   }
@@ -235,7 +273,10 @@ function renderGenre(view, genre) {
 }
 
 export function renderLibrary(view, arg) {
-  if (arg) renderGenre(view, decodeURIComponent(arg));
+  const name = arg ? decodeURIComponent(arg) : null;
+  const redraw = inPlace(view, () => renderLibrary(view, arg));
+  if (name?.startsWith('basic:')) renderBasic(view, name.slice('basic:'.length), members(), (m) => openMember(m, redraw), redraw);
+  else if (name) renderGenre(view, name);
   else renderIndex(view);
 }
 

@@ -52,6 +52,12 @@ async function storedImages(kv, index) {
   return images;
 }
 
+// What the phone already has, shown while the box is being checked.
+export async function storedVault(kv) {
+  const index = (await kv.get('vaultIndex')) ?? null;
+  return { status: 'loading', index, images: await storedImages(kv, index) };
+}
+
 export async function syncVault({ keyB64, fetchBytes, kv, mimeOf }) {
   const stored = (await kv.get('vaultIndex')) ?? null;
   const fallback = async (status) => ({ status, index: stored, images: await storedImages(kv, stored) });

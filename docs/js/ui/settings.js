@@ -119,9 +119,10 @@ export function renderSettings(view) {
     state.settings = s.settings;
     state.swipes = s.swipes;
     state.genreFixes = s.genreFixes;
+    state.ownedBasics = s.ownedBasics;
     state.closet = await Promise.all(s.closet.map(async (c) => ({ ...c, photo: await toBlob(c.photo) })));
     state.myPhotos = await Promise.all(s.myPhotos.map(async (p) => ({ ...p, photo: await toBlob(p.photo) })));
-    await saveStrict(['settings', 'swipes', 'genreFixes', 'closet', 'myPhotos']);
+    await saveStrict(['settings', 'swipes', 'genreFixes', 'ownedBasics', 'closet', 'myPhotos']);
     state.prefsVersion++;
     showPackStatus();
     return '戻しました。';

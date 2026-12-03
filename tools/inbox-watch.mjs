@@ -7,6 +7,7 @@ import { join, extname, basename } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
+import { validLookData } from '../docs/js/look-data.js';
 
 const HANDLED = new Set(['.html', '.htm', '.jpg', '.jpeg', '.png', '.heic', '.mov', '.mp4', '.txt']);
 const LINKS = new Set(['.html', '.htm', '.txt']);
@@ -72,6 +73,15 @@ export function validEntry(e, genreIds) {
   if (!Array.isArray(e.genres) || !e.genres.length || e.genres.length > 3 || !e.genres.every((g) => genreIds.includes(g))) return false;
   if (!SUITS.has(e.suit ?? null)) return false;
   return typeof e.title === 'string' && Array.isArray(e.items);
+}
+
+// One saved entry from what the AI wrote. Season, colours and basics belong to whole looks only.
+export function makeEntry(e, { id, file, added, name, url, needsPose, basicIds }) {
+  const entry = { id, file, added, kind: e.kind, title: e.title, items: e.items, genres: e.genres, suit: e.suit ?? null, fit: e.fit ?? '', weather: e.weather ?? null, source: { name, url }, origin: 'insta' };
+  if (e.kind === 'item') entry.itemKind = e.itemKind;
+  else Object.assign(entry, validLookData(e, basicIds));
+  if (needsPose) entry.needsPose = true;
+  return entry;
 }
 
 // Pictures the AI may choose as the saved photo (never the numbered overview sheet).
@@ -196,6 +206,7 @@ async function main() {
       const result = readJson(join(stage, 'result.json'), { items: [] });
       const byItem = Object.fromEntries((result.items ?? []).map((x) => [x.item, x]));
       const day = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+      const basicIds = readJson('private/vault/basics.json', []).map((b) => b.id);
       for (const it of items) {
         const res = byItem[it.work];
         // A written result wins over words in the AI's reply.
@@ -208,10 +219,7 @@ async function main() {
           const file = `${id}.jpg`;
           if (extname(e.file).toLowerCase() === '.png') run(cfg.ffmpeg, ['-v', 'error', '-y', '-i', join(stage, e.file), join('private/vault/img', file)]);
           else copyFileSync(join(stage, e.file), join('private/vault/img', file));
-          const entry = { id, file, added: new Date().toISOString().slice(0, 10), kind: e.kind, title: e.title, items: e.items, genres: e.genres,
-            suit: e.suit ?? null, fit: e.fit ?? '', weather: e.weather ?? null, source: { name: numbered(it.sourceName, k, good.length), url: it.url }, origin: 'insta' };
-          if (e.kind === 'item') entry.itemKind = e.itemKind;
-          if (it.needsPose) entry.needsPose = true;
+          const entry = makeEntry(e, { id, file, added: new Date().toISOString().slice(0, 10), name: numbered(it.sourceName, k, good.length), url: it.url, needsPose: it.needsPose, basicIds });
           vault.entries.push(entry);
         }
         done(it.work);

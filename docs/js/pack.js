@@ -43,6 +43,7 @@ export async function makeBackup(state, now = new Date().toISOString()) {
       closet: await withUrls(state.closet),
       myPhotos: await withUrls(state.myPhotos),
       genreFixes: state.genreFixes ?? {},
+      ownedBasics: state.ownedBasics ?? [],
     },
   });
 }
@@ -57,6 +58,7 @@ export function parseBackup(text) {
     closet: s.closet ?? [],
     myPhotos: s.myPhotos ?? [],
     genreFixes: s.genreFixes ?? {},
+    ownedBasics: Array.isArray(s.ownedBasics) ? s.ownedBasics : [],
   };
 }
 

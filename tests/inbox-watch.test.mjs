@@ -135,3 +135,15 @@ test('several outfits from one post are numbered 1/N … N/N', async () => {
   assert.equal(numbered('A「x」', 0, 1), 'A「x」');
   assert.equal(numbered('A「x」', 1, 4), 'A「x」 2/4');
 });
+
+test('makeEntry keeps known seasons, colours and basics of a look and drops the rest', async () => {
+  const { makeEntry } = await import('../tools/inbox-watch.mjs');
+  const e = { kind: 'look', title: 't', items: ['x'], genres: ['mode'], suit: '◎', seasons: ['winter', 'nope'], colors: ['黒', 'デニム', '白'], basics: ['tee-white', 'hat'] };
+  const extra = { id: 'i1', file: 'i1.jpg', added: '2026-12-02', name: 'n', url: 'u', needsPose: true, basicIds: ['tee-white'] };
+  const out = makeEntry(e, extra);
+  assert.deepEqual([out.seasons, out.bands.map((b) => b.n), out.basics], [['winter'], ['黒', 'デニム', '白'], ['tee-white']]);
+  assert.deepEqual([out.id, out.file, out.origin, out.needsPose, out.source], ['i1', 'i1.jpg', 'insta', true, { name: 'n', url: 'u' }]);
+  const item = makeEntry({ ...e, kind: 'item', itemKind: 'top' }, { ...extra, needsPose: false });
+  assert.equal(item.itemKind, 'top');
+  assert.ok(!('seasons' in item) && !('bands' in item) && !('needsPose' in item));
+});

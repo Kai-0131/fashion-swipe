@@ -36,6 +36,7 @@ test('backup round trips', async () => {
     closet: [{ id: 'c1', kind: 'top', colors: ['navy'], photo: 'data:image/jpeg;base64,BBB' }],
     myPhotos: [{ id: 'p1', genres: ['cityboy'], photo: 'data:image/jpeg;base64,CCC' }],
     genreFixes: { a: ['mode'] },
+    ownedBasics: ['tee-white'],
   };
   const json = await makeBackup(state, '2026-11-19T00:00:00Z');
   assert.deepEqual(parseBackup(json), state);
@@ -50,4 +51,12 @@ test('backup converts Blob photos to data urls', async () => {
 
 test('parseBackup rejects random json', () => {
   assert.throws(() => parseBackup('{"a":1}'), /バックアップ/);
+});
+
+test('the "I own this basic" marks survive a backup, and old backups without them still load', async () => {
+  const { makeBackup, parseBackup } = await import('../docs/js/pack.js');
+  assert.deepEqual(parseBackup(await makeBackup({ ownedBasics: ['tee-white'] })).ownedBasics, ['tee-white']);
+  const old = JSON.parse(await makeBackup({}));
+  delete old.state.ownedBasics;
+  assert.deepEqual(parseBackup(JSON.stringify(old)).ownedBasics, []);
 });

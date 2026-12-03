@@ -2,7 +2,7 @@
 import * as store from './store.js';
 import { hydrateItems, unpackImages } from './format.js';
 import { photoLikes } from './learn.js';
-import { syncVault, keyFromHash, isVaultHash } from './vault.js';
+import { syncVault, storedVault, keyFromHash, isVaultHash } from './vault.js';
 import { renderBanner } from './ui/banner.js';
 import { renderSwipe } from './ui/swipe.js';
 import { renderLibrary } from './ui/library.js';
@@ -16,7 +16,7 @@ export const state = {
   items: [], itemsById: new Map(), looks: [], status: null,
   genres: { genres: [] }, pairs: {}, shops: [], people: [],
   settings: null, swipes: {}, closet: [], myPhotos: [], genreFixes: {}, lastBackupAt: null,
-  vault: { status: 'loading', index: null, images: new Map() }, genreCovers: {}, vaultNotice: null, librarySide: 'look',
+  vault: { status: 'loading', index: null, images: new Map() }, genreCovers: {}, vaultNotice: null, librarySide: 'look', ownedBasics: [],
   loadError: null,
   prefsVersion: 0, // bump when settings / genre fixes change so the swipe stack is rebuilt
 };
@@ -70,6 +70,7 @@ async function loadPersonal() {
   state.lastBackupAt = await get('lastBackupAt', null);
   state.genreCovers = await get('genreCovers', {});
   state.librarySide = await get('librarySide', 'look');
+  state.ownedBasics = await get('ownedBasics', []);
   // Ask the browser to keep this site's data (Safari can clear sites not opened for a while).
   try { await navigator.storage?.persist?.(); } catch { /* not supported */ }
 }
@@ -112,11 +113,20 @@ async function fetchBytes(path) {
   return new Uint8Array(await res.arrayBuffer());
 }
 
+// What the library shows of the box; unchanged means no redraw, so the page does not jump while it is being read.
+const vaultMark = () => `${state.vault.index?.version}/${state.vault.images.size}/${['badkey', 'nokey'].includes(state.vault.status)}`;
+
 export async function loadVault() {
   const keyB64 = await store.get('vaultKey').catch(() => null);
   const kv = { get: (k) => store.get(k).catch(() => undefined), set: (k, v) => store.set(k, v) };
   const mimeOf = (e) => (/.webp$/i.test(e.file ?? '') || e.mime === 'image/webp' ? 'image/webp' : 'image/jpeg');
-  try { state.vault = await syncVault({ keyB64, fetchBytes, kv, mimeOf }); } catch (e) { console.error('box load failed', e); }
+  const step = async (job) => {
+    const before = vaultMark();
+    state.vault = await job();
+    if (vaultMark() !== before && location.hash.startsWith('#library')) route();
+  };
+  if (!state.vault.index) { try { await step(() => storedVault(kv)); } catch (e) { console.error('stored box', e); } }
+  try { await step(() => syncVault({ keyB64, fetchBytes, kv, mimeOf })); } catch (e) { console.error('box load failed', e); }
 }
 
 async function boot() {
@@ -130,8 +140,8 @@ async function boot() {
     route();
   });
   route();
-  // The box can take a while the first time (all photos); show the app first, then redraw the library.
-  loadVault().then(() => { if (location.hash.startsWith('#library')) route(); });
+  // The box can take a while the first time (all photos): show what the phone has, then redraw only if something came.
+  loadVault();
 }
 
 boot();
