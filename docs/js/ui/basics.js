@@ -2,6 +2,7 @@
 import { state, save } from '../app.js';
 import { looksUsing } from '../look-data.js';
 import { el, urlOf, picture, person } from './look-pic.js';
+import { guideLinks } from './guides.js';
 
 const owned = (id) => state.ownedBasics.includes(id);
 
@@ -22,6 +23,7 @@ const photosOf = (b) => b.imgs.map((id) => urlOf(state.vault.images.get(id))).fi
 
 export function renderBasics(view, members, rerender) {
   const list = state.vault.index?.basics ?? [];
+  view.append(guideLinks());
   if (list.length === 0) { view.append(el('p', 'muted', '基本の服はまだ届いていません。設定用リンクを開くと入ります。')); return; }
   view.append(el('p', 'bs-sum', `持っている ${list.filter((b) => owned(b.id)).length} / ${list.length}`));
   const grid = el('div', 'bs-grid');

@@ -161,3 +161,11 @@ test('storedVault gives what the phone already has, without the network', async 
   assert.equal(r.index.entries.length, 1);
   assert.ok(r.images.get('aa11') instanceof Blob);
 });
+
+test('a box keeps its guides, drops broken ones, and opens without any', () => {
+  assert.deepEqual(validateIndex(index(1, [entry()])).guides, []);
+  const good = { id: 'colors', title: '色', rows: [{ n: '黒', with: [{ n: '赤' }] }, { n: '紺' }, null, { with: [] }] };
+  const r = validateIndex({ ...index(1, [entry()]), guides: [good, { id: 'x', title: 'y' }, { title: 'z', rows: [] }, null] }).guides;
+  assert.deepEqual(r.map((g) => g.id), ['colors']);
+  assert.deepEqual(r[0].rows, [{ n: '黒', with: [{ n: '赤' }] }]);
+});

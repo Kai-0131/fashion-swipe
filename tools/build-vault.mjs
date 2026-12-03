@@ -1,5 +1,5 @@
 // Builds the encrypted box (docs/data/vault/) from private/vault/entries.json and private/vault/img/,
-// plus the clean cut-outs (cut/) and the basics list (basics.json, basics/).
+// plus the clean cut-outs (cut/), the basics list (basics.json, basics/) and the guides (guides.json).
 // Usage: node tools/build-vault.mjs [--new-key]
 // The key lives in private/vault.key (never committed). Photos already encrypted with the same key are left as they are.
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
@@ -16,6 +16,9 @@ const readJsonIf = (p) => (p && existsSync(p) ? JSON.parse(readFileSync(p, 'utf8
 export async function buildVault({ srcDir, outDir, keyB64, idsPath, statusPath = null, now = new Date().toISOString() }) {
   const { entries } = JSON.parse(readFileSync(join(srcDir, 'entries.json'), 'utf8'));
   const basics = readJsonIf(join(srcDir, 'basics.json')) ?? [];
+  const guides = readJsonIf(join(srcDir, 'guides.json')) ?? [];
+  const known = new Set(entries.map((e) => e.id));
+  for (const id of guides.flatMap((g) => g.rows.flatMap((r) => r.looks ?? []))) if (!known.has(id)) throw new Error(`早見表のコーデがありません: ${id}`);
   const need = (dir, f) => { if (!existsSync(join(srcDir, dir, f))) throw new Error(`写真がありません: ${f}`); };
   for (const e of entries) { need('img', e.file); if (e.cut) need('cut', e.cut); }
   for (const b of basics) for (const f of b.imgs) need('basics', f);
@@ -48,7 +51,7 @@ export async function buildVault({ srcDir, outDir, keyB64, idsPath, statusPath =
   const basicsOut = [];
   for (const b of basics) { const imgs = []; for (const f of b.imgs) imgs.push(await put(`basic:${f}`, join(srcDir, 'basics', f))); basicsOut.push({ ...b, imgs }); }
   for (const f of readdirSync(join(outDir, 'img'))) if (!keep.has(f)) rmSync(join(outDir, 'img', f));
-  writeFileSync(join(outDir, 'index.enc'), await encryptJson(key, { version, updatedAt: now, entries: out, basics: basicsOut, genreNotes: readJsonIf(join(srcDir, 'notes.json')), inbox: readJsonIf(statusPath) }));
+  writeFileSync(join(outDir, 'index.enc'), await encryptJson(key, { version, updatedAt: now, entries: out, basics: basicsOut, guides, genreNotes: readJsonIf(join(srcDir, 'notes.json')), inbox: readJsonIf(statusPath) }));
   writeFileSync(idsPath, JSON.stringify({ ...ids, __version: version, __keyHash: keyHash(keyB64), __sha: shas }, null, 1));
   return { version, count: out.length };
 }

@@ -147,3 +147,15 @@ test('a missing cut-out stops the build with its name', async () => {
   const p = setup([e('a', { cut: 'gone.webp' })]);
   await assert.rejects(buildVault({ srcDir: p.src, outDir: p.out, keyB64: newKeyB64(), idsPath: p.ids, now: 't' }), /gone\.webp/);
 });
+
+test('guides go into the box, and one that names an unknown look stops the build', async () => {
+  const p = setup([e('a')]);
+  const k = newKeyB64(), key = await importKey(k);
+  const build = () => buildVault({ srcDir: p.src, outDir: p.out, keyB64: k, idsPath: p.ids, now: 't' });
+  const write = (looks) => writeFileSync(join(p.src, 'guides.json'), JSON.stringify([{ id: 'jeans', title: 't', rows: [{ n: 'バギー', with: [{ n: '細身のT' }], looks }] }]));
+  write(['a']);
+  await build();
+  assert.deepEqual((await decryptJson(key, readFileSync(join(p.out, 'index.enc')))).guides[0].rows[0].looks, ['a']);
+  write(['gone']);
+  await assert.rejects(build(), /gone/);
+});

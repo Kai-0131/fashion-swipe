@@ -13,7 +13,9 @@ export function validateIndex(obj) {
   }
   const plain = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : null);
   const basics = (Array.isArray(obj.basics) ? obj.basics : []).filter((b) => b && typeof b.id === 'string' && typeof b.name === 'string' && Array.isArray(b.imgs));
-  return { version: obj.version, updatedAt: obj.updatedAt ?? null, entries: obj.entries, basics, genreNotes: plain(obj.genreNotes), inbox: plain(obj.inbox) };
+  const guides = (Array.isArray(obj.guides) ? obj.guides : []).filter((g) => g && typeof g.id === 'string' && typeof g.title === 'string' && Array.isArray(g.rows))
+    .map((g) => ({ ...g, rows: g.rows.filter((r) => r && typeof r.n === 'string' && Array.isArray(r.with)) }));
+  return { version: obj.version, updatedAt: obj.updatedAt ?? null, entries: obj.entries, basics, guides, genreNotes: plain(obj.genreNotes), inbox: plain(obj.inbox) };
 }
 
 export const isVaultHash = (hash) => typeof hash === 'string' && hash.startsWith('#vault/');

@@ -180,6 +180,26 @@ details.inbox .ppl { border-bottom: 2px solid var(--ink); }
 .own[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 .bs-big { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); height: min(44dvh, 360px); background: var(--cell); padding: 12px; gap: 8px; isolation: isolate; }
 
+/* guides: what goes with what */
+.gd-links { display: grid; gap: 8px; margin: 12px 0 20px; }
+.gd-links:empty { display: none; }
+.gd-links a { display: grid; border: 2px solid var(--ink); padding: 10px 12px; color: inherit; text-decoration: none; line-height: 1.4; }
+.gd-links a > span { font-size: 12px; color: var(--grey); }
+.gd-sw { display: block; border: 1px solid var(--ink); }
+.gd-strip { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin-top: 8px; }
+.gd-strip .gd-sw { height: 18px; border-width: 1px 0; }
+.gd-strip .gd-sw:first-child { border-left-width: 1px; }
+.gd-strip .gd-sw:last-child { border-right-width: 1px; }
+.gd-row { border-top: 2px solid var(--ink); padding: 12px 0 16px; }
+.gd-row h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; font-size: 16px; }
+.gd-row h3 .gd-sw { flex: none; width: 34px; height: 34px; }
+.gd-row h3 small { margin-left: auto; flex: none; font-size: 12px; font-weight: 400; color: var(--grey); }
+.gd-with { margin: 0; padding-left: 1.2em; }
+.gd-with.colors { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; padding: 0; list-style: none; font-size: 10px; line-height: 1.3; }
+.gd-with.colors .gd-sw { height: 40px; margin-bottom: 4px; }
+.gd-avoid { margin: 8px 0 0; font-weight: 700; }
+.gd-row .ppl { margin-top: 12px; }
+
 /* one look, full screen, in front of its own three colours */
 .look { position: fixed; inset: 0; z-index: 30; background: var(--paper); overflow-y: auto; overscroll-behavior: contain; }
 .look-x { position: sticky; top: env(safe-area-inset-top); z-index: 2; display: block; margin: 0 0 -44px auto; min-height: 44px; padding: 0 16px; border: 2px solid var(--ink); background: var(--paper); font-weight: 700; cursor: pointer; }

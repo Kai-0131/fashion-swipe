@@ -9,6 +9,7 @@ import { openVaultSheet } from './vault-sheet.js';
 import { SEASONS, seasonCounts, bySeason } from '../look-data.js';
 import { el, imageOf, cutOf, isFlat, person } from './look-pic.js';
 import { renderBasics, renderBasic } from './basics.js';
+import { renderGuide } from './guides.js';
 
 const SOURCES = [[null, 'すべて'], ['memo', '集めた'], ['insta', 'インスタ'], ['swipe', 'スワイプ']];
 const SOURCE_JA = { memo: '集めた', insta: 'インスタ', swipe: 'スワイプ' };
@@ -276,6 +277,7 @@ export function renderLibrary(view, arg) {
   const name = arg ? decodeURIComponent(arg) : null;
   const redraw = inPlace(view, () => renderLibrary(view, arg));
   if (name?.startsWith('basic:')) renderBasic(view, name.slice('basic:'.length), members(), (m) => openMember(m, redraw), redraw);
+  else if (name?.startsWith('guide:')) renderGuide(view, name.slice('guide:'.length), members(), (m) => openMember(m, redraw));
   else if (name) renderGenre(view, name);
   else renderIndex(view);
 }
