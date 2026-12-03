@@ -58,6 +58,6 @@ export function renderBasic(view, id, members, onOpen, rerender) {
   view.append(el('h2', null, `これを使った保存コーデ ${looks.length}`));
   if (looks.length === 0) { view.append(el('p', 'muted', 'まだありません。')); return; }
   const crowd = el('div', 'crowd');
-  for (const m of looks) crowd.append(person(m, onOpen));
+  for (const m of looks) crowd.append(person(m, (x) => onOpen(x, [{ label: b.name, list: looks }])));
   view.append(crowd);
 }

@@ -24,7 +24,9 @@ export function guideLinks() {
   return box;
 }
 
-function row(r, members, onOpen) {
+const looksOf = (r, members) => (r.looks ?? []).map((id) => members.find((m) => m.entry?.id === id)).filter(Boolean);
+
+function row(r, looks, onOpen) {
   const sec = el('section', 'gd-row');
   const h = el('h3');
   if (isHex(r.x)) h.append(swatch(r.x));
@@ -34,7 +36,6 @@ function row(r, members, onOpen) {
   for (const w of r.with) { const li = el('li'); if (isHex(w.x)) li.append(swatch(w.x)); li.append(el('span', null, w.n)); ul.append(li); }
   sec.append(h, ul);
   if (r.avoid) sec.append(el('p', 'gd-avoid', `避ける: ${r.avoid}`));
-  const looks = (r.looks ?? []).map((id) => members.find((m) => m.entry?.id === id)).filter(Boolean);
   if (looks.length) { const p = el('div', 'ppl'); p.append(...looks.map((m) => person(m, onOpen))); sec.append(p); }
   return sec;
 }
@@ -47,7 +48,8 @@ export function renderGuide(view, id, members, onOpen) {
   if (!g) { view.append(el('p', 'muted', 'この早見表は見つかりませんでした。')); return; }
   view.append(el('h2', null, g.title));
   if (g.note) view.append(el('p', null, g.note));
-  for (const r of g.rows) view.append(row(r, members, onOpen));
+  const groups = g.rows.map((r) => ({ label: r.n, list: looksOf(r, members) }));
+  g.rows.forEach((r, i) => view.append(row(r, groups[i].list, (m) => onOpen(m, groups, i))));
   if (/^https:\/\//.test(g.source?.url ?? '')) {
     const p = el('p', 'muted', '出どころ: ');
     const a = el('a', null, g.source.name || '元の投稿');

@@ -27,6 +27,13 @@ export function seasonCounts(members) {
 export const bySeason = (members, season) => (season ? members.filter((m) => seasonsOf(m).includes(season)) : members);
 export const looksUsing = (members, basicId) => members.filter((m) => m.entry?.basics?.includes(basicId));
 
+// The saved looks to slide through, group after group, and where the tapped one stands. Shop items open elsewhere, so they are left out.
+export function slidesOf(groups, at, member) {
+  const slides = groups.flatMap((g, k) => g.list.filter((m) => m.source !== 'swipe').map((m, i, a) => ({ m, label: g.label, n: i + 1, of: a.length, k })));
+  const start = slides.findIndex((s) => s.k === at && s.m.key === member.key);
+  return start < 0 ? { slides: [{ m: member, label: '', n: 1, of: 1, k: 0 }], start: 0 } : { slides, start };
+}
+
 export function bandKind(bands) {
   if (!Array.isArray(bands) || !bands.length) return null;
   const n = new Set(bands.map((b) => b.n).filter((name) => Object.hasOwn(BAND_COLORS, name) && BAND_COLORS[name].a)).size;

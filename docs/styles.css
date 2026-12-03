@@ -201,8 +201,14 @@ details.inbox .ppl { border-bottom: 2px solid var(--ink); }
 .gd-row .ppl { margin-top: 12px; }
 
 /* one look, full screen, in front of its own three colours */
-.look { position: fixed; inset: 0; z-index: 30; background: var(--paper); overflow-y: auto; overscroll-behavior: contain; }
-.look-x { position: sticky; top: env(safe-area-inset-top); z-index: 2; display: block; margin: 0 0 -44px auto; min-height: 44px; padding: 0 16px; border: 2px solid var(--ink); background: var(--paper); font-weight: 700; cursor: pointer; }
+.look { position: fixed; inset: 0; z-index: 30; background: var(--paper); overflow: hidden; }
+.look-track { display: flex; height: 100%; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior: contain; scrollbar-width: none; }
+.look-track::-webkit-scrollbar { display: none; }
+.look-page { flex: 0 0 100%; min-width: 0; height: 100%; overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain; scroll-snap-align: start; scroll-snap-stop: always; }
+.look-n { position: absolute; z-index: 2; left: 0; top: env(safe-area-inset-top); margin: 0; min-height: 44px; display: flex; align-items: center; padding: 0 12px; max-width: calc(100% - 100px); background: var(--paper); border: 2px solid var(--ink); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.look-go { display: none; }
+@media (hover: hover) { .look-go { display: block; position: absolute; z-index: 2; top: 45%; width: 48px; height: 56px; border: 2px solid var(--ink); background: var(--paper); font-size: 24px; cursor: pointer; } .look-go.prev { left: 0; } .look-go.next { right: 0; } }
+.look-x { position: absolute; top: env(safe-area-inset-top); right: 0; z-index: 2; min-height: 44px; padding: 0 16px; border: 2px solid var(--ink); background: var(--paper); font-weight: 700; cursor: pointer; }
 .plate { position: relative; height: calc(100dvh - 76px - env(safe-area-inset-bottom)); overflow: hidden; background: var(--paper); border-bottom: 2px solid var(--ink); }
 .bands { position: absolute; inset: 0; display: grid; grid-auto-rows: minmax(0, 1fr); }
 .plate img { position: absolute; left: 0; top: calc(5% + env(safe-area-inset-top)); width: 100%; height: calc(93% - env(safe-area-inset-top)); object-fit: contain; object-position: bottom; }

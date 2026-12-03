@@ -1,7 +1,7 @@
 // One saved look or item, full screen. A look stands in front of its own three colours (top, trousers, shoes);
-// without a clean cut-out the photo is shown with the colours at its side.
+// without a clean cut-out the photo is shown with the colours at its side. Sliding sideways shows the next one.
 import { state, genreName } from '../app.js';
-import { SEASONS, BAND_KIND_JA, bandKind } from '../look-data.js';
+import { SEASONS, BAND_KIND_JA, bandKind, slidesOf } from '../look-data.js';
 import { el, imageOf, cutOf, picture, altOf } from './look-pic.js';
 import { openGenreFix } from './genre-fix.js';
 
@@ -30,17 +30,8 @@ function plate(member) {
   return p;
 }
 
-export function openVaultSheet(member, onChanged = () => {}) {
+function pageOf(member, shut, onChanged) {
   const e = member.entry ?? {};
-  let shut = () => {};
-  const sheet = el('div', 'look');
-  sheet.setAttribute('role', 'dialog');
-  sheet.setAttribute('aria-modal', 'true');
-  sheet.setAttribute('aria-label', altOf(member));
-  const close = el('button', 'look-x', '閉じる');
-  close.type = 'button';
-  sheet.append(close, plate(member));
-
   const box = el('div', 'vs');
   if (e.bands?.length) {
     const c = el('div', 'vs-colors');
@@ -88,16 +79,70 @@ export function openVaultSheet(member, onChanged = () => {}) {
     if (e.added) p.append(el('span', 'muted', `（${e.added} に保存）`));
     box.append(section('出どころ', p));
   } else if (member.source === 'memo') box.append(section('出どころ', el('p', null, 'iPhone のメモ「ファッション」')));
-  sheet.append(box);
+  return [plate(member), box];
+}
+
+const KEEP = 1; // pages filled on each side of the one being looked at
+
+// groups: [{ label, list }] in the order seen on the page; at: the group that was tapped.
+export function openVaultSheet(member, onChanged = () => {}, groups = [], at = 0) {
+  const { slides, start } = slidesOf(groups, at, member);
+  let shut = () => {};
+  let now = -1;
+  const sheet = el('div', 'look');
+  sheet.setAttribute('role', 'dialog');
+  sheet.setAttribute('aria-modal', 'true');
+  const close = el('button', 'look-x', '閉じる');
+  close.type = 'button';
+  const where = el('p', 'look-n');
+  const track = el('div', 'look-track');
+  const pages = slides.map(() => el('div', 'look-page'));
+  track.append(...pages);
+  const arrow = (cls, mark, label, step) => { const b = el('button', `look-go ${cls}`, mark); b.type = 'button'; b.setAttribute('aria-label', label); b.addEventListener('click', () => go(now + step)); return b; };
+  const go = (i) => pages[i]?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'nearest', inline: 'start' });
+  const prev = arrow('prev', '‹', '前のコーデ', -1);
+  const next = arrow('next', '›', '次のコーデ', 1);
+  sheet.append(close, where, track, prev, next);
+
+  const fill = (k) => { if (slides[k] && !pages[k].firstChild) pages[k].append(...pageOf(slides[k].m, () => shut(), onChanged)); };
+  // The neighbours change only once the slide has come to rest: changing them on the way can stop the movement.
+  const settle = () => {
+    for (let k = now - KEEP; k <= now + KEEP; k++) fill(k);
+    pages.forEach((p, k) => { if (Math.abs(k - now) > KEEP && p.firstChild) { p.replaceChildren(); p.scrollTop = 0; } });
+  };
+  let rest = 0;
+  const show = (i) => {
+    if (i === now || !slides[i]) return;
+    now = i;
+    fill(i);
+    pages.forEach((p, k) => { p.inert = k !== i; });
+    const s = slides[i];
+    where.textContent = slides.length > 1 ? `${s.label} ${s.n} / ${s.of}`.trim() : '';
+    where.hidden = slides.length < 2;
+    prev.hidden = i === 0;
+    next.hidden = i === slides.length - 1;
+    sheet.setAttribute('aria-label', altOf(s.m));
+  };
+  track.addEventListener('scroll', () => {
+    if (track.clientWidth) show(Math.round(track.scrollLeft / track.clientWidth));
+    clearTimeout(rest);
+    rest = setTimeout(settle, 120);
+  }, { passive: true });
+  // Turning the phone changes the page width: stay on the same look.
+  const stay = new ResizeObserver(() => { track.scrollLeft = now * track.clientWidth; });
 
   const from = document.activeElement;
   // A step back in the browser also closes the look.
-  shut = () => { sheet.remove(); document.body.classList.remove('locked'); document.removeEventListener('keydown', onKey); window.removeEventListener('hashchange', shut); from?.focus?.({ preventScroll: true }); };
-  const onKey = (ev) => { if (ev.key === 'Escape') shut(); };
+  shut = () => { clearTimeout(rest); stay.disconnect(); sheet.remove(); document.body.classList.remove('locked'); document.removeEventListener('keydown', onKey); window.removeEventListener('hashchange', shut); from?.focus?.({ preventScroll: true }); };
+  const onKey = (ev) => { if (ev.key === 'Escape') shut(); else if (ev.key === 'ArrowRight') go(now + 1); else if (ev.key === 'ArrowLeft') go(now - 1); };
   close.addEventListener('click', shut);
   document.addEventListener('keydown', onKey);
   window.addEventListener('hashchange', shut);
   document.body.classList.add('locked');
   document.body.append(sheet);
+  show(start);
+  settle();
+  track.scrollLeft = start * track.clientWidth;
+  stay.observe(track);
   close.focus();
 }

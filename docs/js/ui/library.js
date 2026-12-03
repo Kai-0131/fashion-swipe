@@ -87,7 +87,7 @@ function inboxRow(view, rerender) {
   const fresh = members().filter((m) => m.source === 'insta').sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, ROW_MAX);
   if (fresh.length) {
     const p = el('div', 'ppl');
-    for (const m of fresh) p.append(person(m, (x) => openMember(x, rerender)));
+    for (const m of fresh) p.append(person(m, (x) => openMember(x, rerender, [{ label: '新しく入った物', list: fresh }])));
     d.append(el('p', 'muted', '新しく入った物'), p);
   }
   view.append(d);
@@ -109,8 +109,8 @@ function card(r, rating) {
   return a;
 }
 
-function openMember(m, rerender) {
-  if (m.source !== 'swipe') { openVaultSheet(m, rerender); return; }
+function openMember(m, rerender, groups, at = 0) {
+  if (m.source !== 'swipe') { openVaultSheet(m, rerender, groups, at); return; }
   if (m.kind === 'item') location.hash = `#detail/${encodeURIComponent(m.id)}`;
   else if (m.swipe?.snapshot?.url) window.open(m.swipe.snapshot.url, '_blank', 'noopener');
 }
@@ -137,15 +137,19 @@ function seasonBar(view, list, rerender) {
   if (season && n.none) view.append(el('p', 'muted', `季節の記録が無い ${n.none}着は出していません。`));
 }
 
-function lookRow(genre, list, rating, rerender) {
+// The chosen cover leads, then people, then flat-lays, then plain photos.
+function rowOrder(genre, list) {
+  const order = (m) => (m.key === state.genreCovers[genre] ? 0 : !cutOf(m) ? 3 : isFlat(m) ? 2 : 1);
+  return [...list].sort((x, y) => order(x) - order(y));
+}
+
+function lookRow(genre, list, rating, onOpen) {
   const sec = el('section', 'row-line');
   const a = el('a', 'rl-head');
   a.href = `#library/${encodeURIComponent(genre)}`;
   a.append(el('h2', null, `${labelOf(genre)} ${list.length}`), el('span', 'rl-star', `似合う ${rating?.suit ? stars(rating.suit) : '判定中'} 好き ${stars(rating?.like ?? 1)}`));
-  // The chosen cover leads, then people, then flat-lays, then plain photos.
-  const order = (m) => (m.key === state.genreCovers[genre] ? 0 : !cutOf(m) ? 3 : isFlat(m) ? 2 : 1);
   const ppl = el('div', 'ppl');
-  for (const m of [...list].sort((x, y) => order(x) - order(y)).slice(0, ROW_MAX)) ppl.append(person(m, (x) => openMember(x, rerender)));
+  for (const m of list.slice(0, ROW_MAX)) ppl.append(person(m, onOpen));
   if (list.length > ROW_MAX) { const all = el('a', 'all', `全部 ${list.length}`); all.href = a.href; ppl.append(all); }
   sec.append(a, ppl);
   return sec;
@@ -166,7 +170,10 @@ function renderIndex(view) {
     view.append(el('p', 'muted', list.length ? 'この季節のコーデはまだありません。' : looks ? 'まだありません。コーデは「服に送る」やメモの写真で増えます。' : 'まだありません。服はスワイプの「好き」「お気に入り」で増えます。'));
   } else {
     const ratings = ratingsOf(list);
-    if (looks) for (const r of rows) view.append(lookRow(r.genre, membersOf(shown, r.genre), ratings[r.genre], rerender));
+    if (looks) {
+      const groups = rows.map((r) => ({ label: labelOf(r.genre), list: rowOrder(r.genre, membersOf(shown, r.genre)) }));
+      rows.forEach((r, i) => view.append(lookRow(r.genre, groups[i].list, ratings[r.genre], (m) => openMember(m, rerender, groups, i))));
+    }
     else { const grid = el('div', 'gcards'); for (const r of rows) grid.append(card(r, ratings[r.genre])); view.append(grid); }
   }
   bars(view);
@@ -240,7 +247,8 @@ function renderGenre(view, genre) {
   view.append(seg);
 
   const grid = el('div', 'grid');
-  for (const m of all.filter((x) => !page.source || x.source === page.source)) {
+  const inGrid = all.filter((x) => !page.source || x.source === page.source);
+  for (const m of inGrid) {
     const b = el('button', 'cell');
     b.type = 'button';
     const cut = cutOf(m);
@@ -266,7 +274,7 @@ function renderGenre(view, genre) {
         rerender();
         return;
       }
-      openMember(m, rerender);
+      openMember(m, rerender, [{ label: labelOf(genre), list: inGrid }]);
     });
     grid.append(b);
   }
@@ -276,8 +284,8 @@ function renderGenre(view, genre) {
 export function renderLibrary(view, arg) {
   const name = arg ? decodeURIComponent(arg) : null;
   const redraw = inPlace(view, () => renderLibrary(view, arg));
-  if (name?.startsWith('basic:')) renderBasic(view, name.slice('basic:'.length), members(), (m) => openMember(m, redraw), redraw);
-  else if (name?.startsWith('guide:')) renderGuide(view, name.slice('guide:'.length), members(), (m) => openMember(m, redraw));
+  if (name?.startsWith('basic:')) renderBasic(view, name.slice('basic:'.length), members(), (m, groups) => openMember(m, redraw, groups), redraw);
+  else if (name?.startsWith('guide:')) renderGuide(view, name.slice('guide:'.length), members(), (m, groups, at) => openMember(m, redraw, groups, at));
   else if (name) renderGenre(view, name);
   else renderIndex(view);
 }

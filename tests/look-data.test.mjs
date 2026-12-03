@@ -37,3 +37,20 @@ test('validLookData keeps only known seasons, three known colours and known basi
   assert.deepEqual(validLookData({ colors: ['黒', '白'] }, []), {});
   assert.deepEqual(validLookData({ seasons: 'winter', colors: ['黒', 'constructor', '白'] }, []), {});
 });
+
+test('slidesOf lines up the groups in order, starts at the tapped one, and skips shop items that open elsewhere', async () => {
+  const { slidesOf } = await import('../docs/js/look-data.js');
+  const m = (key, source = 'insta') => ({ key, source });
+  const groups = [{ label: 'A', list: [m('1'), m('s', 'swipe'), m('2')] }, { label: 'B', list: [m('2'), m('3')] }];
+  const r = slidesOf(groups, 1, m('2'));
+  assert.deepEqual(r.slides.map((s) => `${s.label}${s.m.key} ${s.n}/${s.of}`), ['A1 1/2', 'A2 2/2', 'B2 1/2', 'B3 2/2']);
+  assert.equal(r.start, 2);
+  assert.equal(slidesOf(groups, 0, m('2')).start, 1);
+});
+
+test('slidesOf still shows a look that is in none of the groups', async () => {
+  const { slidesOf } = await import('../docs/js/look-data.js');
+  const x = { key: 'x', source: 'memo' };
+  const r = slidesOf([], 0, x);
+  assert.deepEqual([r.slides.map((s) => s.m.key), r.start], [['x'], 0]);
+});
