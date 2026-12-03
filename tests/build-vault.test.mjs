@@ -118,3 +118,32 @@ test('buildVault puts notes and inbox status into the index', async () => {
   assert.deepEqual(idx.genreNotes, notes);
   assert.equal(idx.inbox.pending, 1);
 });
+
+test('clean cut-outs and the basics photos are encrypted too, and only their ids are listed', async () => {
+  const p = setup([e('a', { cut: 'a.webp', seasons: ['winter'] }), e('b')]);
+  mkdirSync(join(p.src, 'cut')); mkdirSync(join(p.src, 'basics'));
+  writeFileSync(join(p.src, 'cut', 'a.webp'), 'cut-of-a');
+  writeFileSync(join(p.src, 'basics', 't.jpg'), 'tee');
+  writeFileSync(join(p.src, 'basics.json'), JSON.stringify([{ id: 'tee', name: '白T', note: 'n', imgs: ['t.jpg'] }]));
+  const k = newKeyB64(), key = await importKey(k);
+  const build = () => buildVault({ srcDir: p.src, outDir: p.out, keyB64: k, idsPath: p.ids, now: 't' });
+  await build();
+  const read = async () => decryptJson(key, readFileSync(join(p.out, 'index.enc')));
+  const idx = await read();
+  assert.match(idx.entries[0].cutImg, /^[0-9a-f]{32}$/);
+  assert.equal(idx.entries[0].cut, undefined);
+  assert.equal(idx.entries[1].cutImg, undefined);
+  assert.deepEqual(idx.entries[0].seasons, ['winter']);
+  const img = async (id) => Buffer.from(await decryptBytes(key, readFileSync(join(p.out, 'img', `${id}.enc`)))).toString();
+  assert.equal(await img(idx.entries[0].cutImg), 'cut-of-a');
+  assert.equal(idx.basics[0].name, '白T');
+  assert.equal(await img(idx.basics[0].imgs[0]), 'tee');
+  assert.equal(allFiles(p.out).length, 5);
+  await build();
+  assert.equal((await read()).entries[0].cutImg, idx.entries[0].cutImg);
+});
+
+test('a missing cut-out stops the build with its name', async () => {
+  const p = setup([e('a', { cut: 'gone.webp' })]);
+  await assert.rejects(buildVault({ srcDir: p.src, outDir: p.out, keyB64: newKeyB64(), idsPath: p.ids, now: 't' }), /gone\.webp/);
+});

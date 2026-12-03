@@ -131,3 +131,21 @@ test('validateIndex drops a non-object genreNotes', () => {
   assert.equal(r.genreNotes, null);
   assert.equal(r.inbox, null);
 });
+
+test('cut-outs and basics photos are fetched after the outfits, with their own type', async () => {
+  const k = newKeyB64();
+  const idx = { ...index(3, [entry({ cutImg: 'cc33' }), entry({ id: 'e2', img: 'bb22' })]), basics: [{ id: 'tee', name: 'T', imgs: ['dd44'] }] };
+  const one = new Uint8Array([1]);
+  const site = await fakeSite(k, idx, { aa11: one, bb22: one, cc33: one, dd44: one });
+  const r = await syncVault({ keyB64: k, fetchBytes: site.fetchBytes, kv: fakeKv(), mimeOf });
+  assert.deepEqual([...r.images.keys()].sort(), ['aa11', 'bb22', 'cc33', 'dd44']);
+  assert.equal(r.images.get('cc33').type, 'image/webp');
+  assert.equal(r.images.get('dd44').type, 'image/jpeg');
+  assert.ok(site.calls.indexOf('data/vault/img/bb22.enc') < site.calls.indexOf('data/vault/img/cc33.enc'));
+  assert.equal(r.index.basics[0].id, 'tee');
+});
+
+test('a box without basics, or with broken ones, still opens', () => {
+  assert.deepEqual(validateIndex(index(1, [entry()])).basics, []);
+  assert.deepEqual(validateIndex({ ...index(1, [entry()]), basics: [{ id: 'x' }, { id: 'tee', name: 'T', imgs: ['a'] }] }).basics.map((b) => b.id), ['tee']);
+});

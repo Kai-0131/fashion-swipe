@@ -1,4 +1,5 @@
-// Builds the encrypted box (docs/data/vault/) from private/vault/entries.json and private/vault/img/.
+// Builds the encrypted box (docs/data/vault/) from private/vault/entries.json and private/vault/img/,
+// plus the clean cut-outs (cut/) and the basics list (basics.json, basics/).
 // Usage: node tools/build-vault.mjs [--new-key]
 // The key lives in private/vault.key (never committed). Photos already encrypted with the same key are left as they are.
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
@@ -14,7 +15,10 @@ const readJsonIf = (p) => (p && existsSync(p) ? JSON.parse(readFileSync(p, 'utf8
 
 export async function buildVault({ srcDir, outDir, keyB64, idsPath, statusPath = null, now = new Date().toISOString() }) {
   const { entries } = JSON.parse(readFileSync(join(srcDir, 'entries.json'), 'utf8'));
-  for (const e of entries) if (!existsSync(join(srcDir, 'img', e.file))) throw new Error(`写真がありません: ${e.file}`);
+  const basics = readJsonIf(join(srcDir, 'basics.json')) ?? [];
+  const need = (dir, f) => { if (!existsSync(join(srcDir, dir, f))) throw new Error(`写真がありません: ${f}`); };
+  for (const e of entries) { need('img', e.file); if (e.cut) need('cut', e.cut); }
+  for (const b of basics) for (const f of b.imgs) need('basics', f);
   const ids = existsSync(idsPath) ? JSON.parse(readFileSync(idsPath, 'utf8')) : {};
   const sameKey = ids.__keyHash === keyHash(keyB64);
   const version = (ids.__version ?? 0) + 1;
@@ -24,18 +28,27 @@ export async function buildVault({ srcDir, outDir, keyB64, idsPath, statusPath =
   const out = [];
   const keep = new Set();
   const shas = ids.__sha ?? {};
-  for (const { file, ...rest } of entries) {
-    const sha = createHash('sha256').update(readFileSync(join(srcDir, 'img', file))).digest('hex');
-    if (shas[rest.id] !== sha) ids[rest.id] = randomBytes(16).toString('hex'); // new or replaced photo: new id so phones fetch it
-    shas[rest.id] = sha;
-    const img = ids[rest.id];
-    keep.add(`${img}.enc`);
-    const dest = join(outDir, 'img', `${img}.enc`);
-    if (!sameKey || !existsSync(dest)) writeFileSync(dest, await encryptBytes(key, readFileSync(join(srcDir, 'img', file))));
-    out.push({ ...rest, img, mime: MIME[extname(file).toLowerCase()] ?? 'image/jpeg' });
+  // One encrypted photo. A new or replaced photo gets a new id so phones fetch it.
+  const put = async (name, path) => {
+    const bytes = readFileSync(path);
+    const sha = createHash('sha256').update(bytes).digest('hex');
+    if (shas[name] !== sha) ids[name] = randomBytes(16).toString('hex');
+    shas[name] = sha;
+    keep.add(`${ids[name]}.enc`);
+    const dest = join(outDir, 'img', `${ids[name]}.enc`);
+    if (!sameKey || !existsSync(dest)) writeFileSync(dest, await encryptBytes(key, bytes));
+    return ids[name];
+  };
+  for (const { file, cut, ...rest } of entries) {
+    const img = await put(rest.id, join(srcDir, 'img', file));
+    const entry = { ...rest, img, mime: MIME[extname(file).toLowerCase()] ?? 'image/jpeg' };
+    if (cut) entry.cutImg = await put(`cut:${rest.id}`, join(srcDir, 'cut', cut));
+    out.push(entry);
   }
+  const basicsOut = [];
+  for (const b of basics) { const imgs = []; for (const f of b.imgs) imgs.push(await put(`basic:${f}`, join(srcDir, 'basics', f))); basicsOut.push({ ...b, imgs }); }
   for (const f of readdirSync(join(outDir, 'img'))) if (!keep.has(f)) rmSync(join(outDir, 'img', f));
-  writeFileSync(join(outDir, 'index.enc'), await encryptJson(key, { version, updatedAt: now, entries: out, genreNotes: readJsonIf(join(srcDir, 'notes.json')), inbox: readJsonIf(statusPath) }));
+  writeFileSync(join(outDir, 'index.enc'), await encryptJson(key, { version, updatedAt: now, entries: out, basics: basicsOut, genreNotes: readJsonIf(join(srcDir, 'notes.json')), inbox: readJsonIf(statusPath) }));
   writeFileSync(idsPath, JSON.stringify({ ...ids, __version: version, __keyHash: keyHash(keyB64), __sha: shas }, null, 1));
   return { version, count: out.length };
 }

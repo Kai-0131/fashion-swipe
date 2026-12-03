@@ -12,7 +12,8 @@ export function validateIndex(obj) {
     if (!e || typeof e.id !== 'string' || typeof e.img !== 'string' || !Array.isArray(e.genres)) throw new Error(BAD);
   }
   const plain = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : null);
-  return { version: obj.version, updatedAt: obj.updatedAt ?? null, entries: obj.entries, genreNotes: plain(obj.genreNotes), inbox: plain(obj.inbox) };
+  const basics = (Array.isArray(obj.basics) ? obj.basics : []).filter((b) => b && typeof b.id === 'string' && typeof b.name === 'string' && Array.isArray(b.imgs));
+  return { version: obj.version, updatedAt: obj.updatedAt ?? null, entries: obj.entries, basics, genreNotes: plain(obj.genreNotes), inbox: plain(obj.inbox) };
 }
 
 export const isVaultHash = (hash) => typeof hash === 'string' && hash.startsWith('#vault/');
@@ -32,11 +33,21 @@ export function keyFromText(text) {
 
 const PARALLEL = 4;
 
+// Every photo the box lists. Outfit photos come first, so the library fills before the cut-outs arrive.
+function photosOf(index, mimeOf) {
+  const entries = index?.entries ?? [];
+  return [
+    ...entries.map((e) => ({ img: e.img, type: mimeOf?.(e) })),
+    ...entries.filter((e) => typeof e.cutImg === 'string').map((e) => ({ img: e.cutImg, type: 'image/webp' })),
+    ...(index?.basics ?? []).flatMap((b) => b.imgs).map((img) => ({ img, type: 'image/jpeg' })),
+  ];
+}
+
 async function storedImages(kv, index) {
   const images = new Map();
-  for (const e of index?.entries ?? []) {
-    const b = await kv.get(`vimg:${e.img}`);
-    if (b) images.set(e.img, b);
+  for (const { img } of photosOf(index)) {
+    const b = await kv.get(`vimg:${img}`);
+    if (b) images.set(img, b);
   }
   return images;
 }
@@ -56,12 +67,12 @@ export async function syncVault({ keyB64, fetchBytes, kv, mimeOf }) {
   try { index = validateIndex(await decryptJson(key, raw)); } catch { return fallback('badkey'); }
 
   const missing = [];
-  for (const e of index.entries) if (!(await kv.get(`vimg:${e.img}`))) missing.push(e);
+  for (const p of photosOf(index, mimeOf)) if (!(await kv.get(`vimg:${p.img}`))) missing.push(p);
   const worker = async () => {
-    for (let e = missing.shift(); e; e = missing.shift()) {
+    for (let p = missing.shift(); p; p = missing.shift()) {
       try {
-        const bytes = await decryptBytes(key, await fetchBytes(imgPath(e.img)));
-        await kv.set(`vimg:${e.img}`, new Blob([bytes], { type: mimeOf(e) }));
+        const bytes = await decryptBytes(key, await fetchBytes(imgPath(p.img)));
+        await kv.set(`vimg:${p.img}`, new Blob([bytes], { type: p.type }));
       } catch { /* not there yet; tried again next time */ }
     }
   };
