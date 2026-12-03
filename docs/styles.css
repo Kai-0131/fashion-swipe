@@ -182,7 +182,7 @@ details.inbox .ppl { border-bottom: 2px solid var(--ink); }
 
 /* one look, full screen, in front of its own three colours */
 .look { position: fixed; inset: 0; z-index: 30; background: var(--paper); overflow-y: auto; overscroll-behavior: contain; }
-.look-x { position: sticky; top: env(safe-area-inset-top); z-index: 2; display: block; margin: 0 0 -44px auto; min-height: 44px; padding: 0 16px; border: 0; background: var(--ink); color: var(--paper); font-weight: 700; cursor: pointer; }
+.look-x { position: sticky; top: env(safe-area-inset-top); z-index: 2; display: block; margin: 0 0 -44px auto; min-height: 44px; padding: 0 16px; border: 2px solid var(--ink); background: var(--paper); font-weight: 700; cursor: pointer; }
 .plate { position: relative; height: calc(100dvh - 76px - env(safe-area-inset-bottom)); overflow: hidden; background: var(--paper); border-bottom: 2px solid var(--ink); }
 .bands { position: absolute; inset: 0; display: grid; grid-auto-rows: minmax(0, 1fr); }
 .plate img { position: absolute; left: 0; top: calc(5% + env(safe-area-inset-top)); width: 100%; height: calc(93% - env(safe-area-inset-top)); object-fit: contain; object-position: bottom; }
