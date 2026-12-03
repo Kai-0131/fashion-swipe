@@ -213,8 +213,7 @@ details.inbox .ppl { border-bottom: 2px solid var(--ink); }
 .bands { position: absolute; inset: 0; display: grid; grid-auto-rows: minmax(0, 1fr); }
 .plate img { position: absolute; left: 0; top: calc(5% + env(safe-area-inset-top)); width: 100%; height: calc(93% - env(safe-area-inset-top)); object-fit: contain; object-position: bottom; }
 .plate:not(.side):not(.bare) img { filter: drop-shadow(2px 0 0 #fff) drop-shadow(-2px 0 0 #fff) drop-shadow(0 2px 0 #fff) drop-shadow(0 -2px 0 #fff); }
-.plate.side .bands { left: auto; width: 22%; border-left: 2px solid var(--ink); }
-.plate.side img { top: 0; width: 78%; height: 100%; object-position: center; }
+.plate.side img { inset: calc(56px + env(safe-area-inset-top)) 0 20px; margin: auto; width: auto; height: auto; max-width: 84%; max-height: calc(100% - 76px - env(safe-area-inset-top)); border: 4px solid #fff; }
 .plate.bare img { top: 0; height: 100%; object-position: center; }
 .vs-wait { padding: 80px 16px; }
 .vs { display: grid; gap: 14px; padding: 0 var(--gr) calc(32px + env(safe-area-inset-bottom)) var(--gl); }

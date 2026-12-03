@@ -34,9 +34,14 @@ export function slidesOf(groups, at, member) {
   return start < 0 ? { slides: [{ m: member, label: '', n: 1, of: 1, k: 0 }], start: 0 } : { slides, start };
 }
 
-export function bandKind(bands) {
+const isAccent = (name) => typeof name === 'string' && Object.hasOwn(BAND_COLORS, name) && !!BAND_COLORS[name].a;
+
+// Accent colours in the look: among the three bands, and worn elsewhere (hat, hood, tie).
+export const accentsOf = (bands, accents) => [...new Set([...bands.map((b) => b.n), ...(Array.isArray(accents) ? accents : [])].filter(isAccent))];
+
+export function bandKind(bands, accents) {
   if (!Array.isArray(bands) || !bands.length) return null;
-  const n = new Set(bands.map((b) => b.n).filter((name) => Object.hasOwn(BAND_COLORS, name) && BAND_COLORS[name].a)).size;
+  const n = accentsOf(bands, accents).length;
   return n > 1 ? 'two' : n ? 'one' : 'base';
 }
 
@@ -48,6 +53,8 @@ export function validLookData(e, basicIds) {
   const seasons = pick(e.seasons, (v) => Object.hasOwn(SEASONS, v));
   if (seasons.length) out.seasons = seasons;
   if (Array.isArray(e.colors) && e.colors.length === 3 && e.colors.every(known)) out.bands = e.colors.map((n) => ({ x: BAND_COLORS[n].x, n }));
+  const accents = pick(e.accents, isAccent);
+  if (accents.length) out.accents = accents;
   const basics = pick(e.basics, (v) => basicIds.includes(v));
   if (basics.length) out.basics = basics;
   return out;

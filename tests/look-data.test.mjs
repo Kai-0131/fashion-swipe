@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SEASONS, BAND_COLORS, seasonCounts, bySeason, bandKind, looksUsing, validLookData } from '../docs/js/look-data.js';
+import { SEASONS, BAND_COLORS, seasonCounts, bySeason, bandKind, accentsOf, looksUsing, validLookData } from '../docs/js/look-data.js';
 
 const look = (id, o = {}) => ({ key: `box:${id}`, kind: 'look', genres: ['mode'], entry: { id, ...o } });
 
@@ -22,6 +22,10 @@ test('bandKind: only base colours, one accent, two or more accents', () => {
   assert.equal(bandKind(b('赤', '黒', '赤')), 'one');
   assert.equal(bandKind(b('赤', '緑', '白')), 'two');
   assert.equal(bandKind(undefined), null);
+  assert.equal(bandKind(b('黒', '薄いデニム', '黒'), ['赤']), 'one', 'a red hood counts too');
+  assert.equal(bandKind(b('赤', '黒', '黒'), ['赤']), 'one');
+  assert.equal(bandKind(b('赤', '黒', '黒'), ['青', '白']), 'two');
+  assert.deepEqual(accentsOf(b('赤', '黒', '黒'), ['青', '白', '謎色']), ['赤', '青']);
 });
 
 test('looksUsing finds looks by the basic piece they use', () => {
@@ -35,6 +39,7 @@ test('validLookData keeps only known seasons, three known colours and known basi
     { seasons: ['winter'], bands: [band('黒'), band('デニム'), band('白')], basics: ['jeans-blue'] });
   assert.deepEqual(validLookData({ colors: ['黒', '謎色', '白'] }, []), {});
   assert.deepEqual(validLookData({ colors: ['黒', '白'] }, []), {});
+  assert.deepEqual(validLookData({ accents: ['赤', '黒', '謎色', '赤'] }, []), { accents: ['赤'] });
   assert.deepEqual(validLookData({ seasons: 'winter', colors: ['黒', 'constructor', '白'] }, []), {});
 });
 

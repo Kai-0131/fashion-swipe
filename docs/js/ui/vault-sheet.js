@@ -1,7 +1,7 @@
 // One saved look or item, full screen. A look stands in front of its own three colours (top, trousers, shoes);
-// without a clean cut-out the photo is shown with the colours at its side. Sliding sideways shows the next one.
+// without a clean cut-out the photo itself stands in front of them. Sliding sideways shows the next one.
 import { state, genreName } from '../app.js';
-import { SEASONS, BAND_KIND_JA, bandKind, slidesOf } from '../look-data.js';
+import { SEASONS, BAND_KIND_JA, bandKind, accentsOf, slidesOf } from '../look-data.js';
 import { el, imageOf, cutOf, picture, altOf } from './look-pic.js';
 import { openGenreFix } from './genre-fix.js';
 
@@ -35,7 +35,7 @@ function pageOf(member, shut, onChanged) {
   const box = el('div', 'vs');
   if (e.bands?.length) {
     const c = el('div', 'vs-colors');
-    c.append(el('b', null, e.bands.map((b) => b.n).join(' / ')), el('span', null, BAND_KIND_JA[bandKind(e.bands)]));
+    c.append(el('b', null, e.bands.map((b) => b.n).join(' / ')), el('span', null, [BAND_KIND_JA[bandKind(e.bands, e.accents)], accentsOf(e.bands, e.accents).join('・')].filter(Boolean).join(': ')));
     box.append(c);
   }
   box.append(el('h2', null, e.title || 'メモから集めた写真'));
