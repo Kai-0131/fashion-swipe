@@ -162,18 +162,24 @@ async function main() {
           if (!url) { fail(w, '投稿の住所が見つからない'); continue; }
           if (alreadyHave(url, vault.entries)) { done(w); log.push(`もう入っている: ${url}`); continue; }
           const cover = ext === '.txt' ? null : ogImage(text);
-          if (!cover) { renameSync(src, join(dirs.manual, w)); log.push(`表紙が無いので会話で処理: ${url}`); continue; }
-          const res = await fetch(cover);
-          if (!res.ok) { fail(w, `表紙が取れない (${res.status})`); continue; }
-          const pic = `${w}.cover.jpg`;
-          writeFileSync(join(stage, pic), Buffer.from(await res.arrayBuffer()));
+          const isReel = /\/reel\//.test(url);
+          // A bare link (a .txt) has no cover; a reel can still go on from its own frames.
+          if (!cover && !isReel) { renameSync(src, join(dirs.manual, w)); log.push(`表紙が無いので会話で処理: ${url}`); continue; }
+          let pic = null;
+          if (cover) {
+            const res = await fetch(cover);
+            if (!res.ok) { fail(w, `表紙が取れない (${res.status})`); continue; }
+            pic = `${w}.cover.jpg`;
+            writeFileSync(join(stage, pic), Buffer.from(await res.arrayBuffer()));
+          }
           const sourceName = sourceLabel(ogTitle(text));
-          if (/\/reel\//.test(url)) {
+          if (isReel) {
             // Still moments from the reel itself (signed-out throwaway browser, fixed code). If that fails, the cover waits for a pose.
             const r = run(process.execPath, ['tools/reel-frames.mjs', url, stage, w], { timeout: 6 * 60 * 1000, maxBuffer: 1 << 24, env: { ...process.env, ...(cfg.edge ? { EDGE: cfg.edge } : {}) } });
             let got = null;
             try { got = r.status === 0 ? JSON.parse(r.stdout) : null; } catch {}
             if (got?.frames?.length) { items.push({ work: w, pictures: [got.sheet, ...got.frames.map((f) => f.file)], sheet: got.sheet, url, sourceName, needsPose: false }); continue; }
+            if (!pic) { renameSync(src, join(dirs.manual, w)); log.push(`リールのコマが取れず、表紙も無いので会話で処理: ${url} ${(r.stderr ?? '').trim().slice(0, 200)}`); continue; }
             log.push(`リールのコマが取れず表紙で入れる: ${url} ${(r.stderr ?? '').trim().slice(0, 200)}`);
           }
           items.push({ work: w, pictures: [pic], url, sourceName, needsPose: /\/reel\//.test(url) });
